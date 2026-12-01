@@ -160,14 +160,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 'Không thể tải hồ sơ.',
                             onRetry: () => _controller.load(),
                           )
-                  : RefreshIndicator(
+                  : RefreshIndicator.noSpinner(
                       onRefresh: () => _controller.load(),
                       child: ListView(
                         padding: const EdgeInsets.all(16),
                         physics: const AlwaysScrollableScrollPhysics(),
                         children: [
-                          if (_controller.loading)
-                            const LinearProgressIndicator(),
+                          if (_controller.loading) const AppLoadingLine(),
                           if (_message != null)
                             SocialNotice(message: _message!),
                           if (_controller.fromCache ||
@@ -278,61 +277,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _header(UserProfile profile) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (profile.text('cover_url') != null)
+  Widget _header(UserProfile profile) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.name,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.7,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  profile.roleLabel,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
           InkWell(
-            onTap: () => _viewImage(profile.text('cover_url')),
+            onTap: (profile.text('avatar_url') ?? '').isEmpty
+                ? null
+                : () => _viewImage(profile.text('avatar_url')),
             child: Semantics(
-              label: 'Xem ảnh bìa',
+              label: 'Xem ảnh đại diện',
               button: true,
-              child: AppNetworkImage(
-                url: profile.text('cover_url'),
-                height: 144,
-                width: double.infinity,
+              child: AppAvatar(
+                imageUrl: profile.text('avatar_url'),
+                name: profile.name,
+                size: 76,
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              InkWell(
-                onTap: (profile.text('avatar_url') ?? '').isEmpty
-                    ? null
-                    : () => _viewImage(profile.text('avatar_url')),
-                child: Semantics(
-                  label: 'Xem ảnh đại diện',
-                  button: true,
-                  child: AppAvatar(
-                    imageUrl: profile.text('avatar_url'),
-                    name: profile.name,
-                    size: 80,
-                  ),
-                ),
+        ],
+      ),
+      if ((profile.text('bio') ?? '').isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Text(profile.text('bio')!),
+      ],
+      if ((profile.text('cover_url') ?? '').isNotEmpty) ...[
+        const SizedBox(height: 12),
+        InkWell(
+          onTap: () => _viewImage(profile.text('cover_url')),
+          child: Semantics(
+            label: 'Xem ảnh bìa',
+            button: true,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: AppNetworkImage(
+                url: profile.text('cover_url'),
+                height: 120,
+                width: double.infinity,
+                memCacheWidth: 1080,
               ),
-              const SizedBox(height: 12),
-              Text(
-                profile.name,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(
-                profile.roleLabel,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              if ((profile.text('bio') ?? '').isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(profile.text('bio')!),
-              ],
-            ],
+            ),
           ),
         ),
       ],
-    ),
+    ],
   );
 
   Widget _counts(UserProfile profile) {
@@ -355,9 +365,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             stats?.followingCount ?? profile.count('following_count'),
           ),
         ])
-          ActionChip(
-            label: Text('${entry.$2 ?? '—'} ${entry.$1.label.toLowerCase()}'),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              padding: EdgeInsets.zero,
+            ),
             onPressed: _controller.own ? () => _people(entry.$1) : null,
+            child: Text('${entry.$2 ?? '—'} ${entry.$1.label.toLowerCase()}'),
           ),
       ],
     );

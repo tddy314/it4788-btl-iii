@@ -238,13 +238,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   (q) => q.answered || _states[q.questionId]?.result != null,
                 )
                 .length;
-            return RefreshIndicator(
+            return RefreshIndicator.noSpinner(
               onRefresh: _reload,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  if (controller.isLoading) const LinearProgressIndicator(),
+                  if (controller.isLoading) const AppLoadingLine(),
                   if (failure != null)
                     QbNotice(
                       message: failure.message,

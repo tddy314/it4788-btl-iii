@@ -499,7 +499,8 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                   ],
                   if (_uploading) ...[
                     const SizedBox(height: 12),
-                    LinearProgressIndicator(value: _progress),
+                    if (_progress != null)
+                      LinearProgressIndicator(value: _progress),
                     const Text('Đang tải ảnh lên…'),
                   ],
                   const SizedBox(height: 24),

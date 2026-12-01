@@ -32,10 +32,12 @@ class AuthApplication extends StatefulWidget {
     required this.dependencies,
     this.tabBuilders = const {},
     this.protectedRoutes = const {},
+    this.onComposePost,
   });
   final AppDependencies dependencies;
   final Map<AppTab, WidgetBuilder> tabBuilders;
   final Map<String, WidgetBuilder> protectedRoutes;
+  final Future<void> Function(BuildContext)? onComposePost;
 
   @override
   State<AuthApplication> createState() => _AuthApplicationState();
@@ -86,6 +88,7 @@ class _AuthApplicationState extends State<AuthApplication> {
           navigatorKey: _push.navigatorKey,
           dependencies: widget.dependencies,
           loginBuilder: (_) => LoginScreen(auth: _auth),
+          onComposePost: widget.onComposePost,
           tabBuilders: {
             AppTab.profile: (_) =>
                 ProfileScreen(changes: _social, embedded: true),

@@ -142,7 +142,7 @@ class _PostVideoState extends State<PostVideo> with WidgetsBindingObserver {
               allowScrubbing: true,
               padding: const EdgeInsets.all(16),
             ),
-            if (c.value.isBuffering) const LinearProgressIndicator(),
+            if (c.value.isBuffering) const AppLoadingLine(),
             IconButton.filled(
               tooltip: c.value.isPlaying ? 'Tạm dừng' : 'Phát video',
               onPressed: () => c.value.isPlaying ? c.pause() : c.play(),

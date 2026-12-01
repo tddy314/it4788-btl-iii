@@ -132,7 +132,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 tooltip: 'Đính kèm ảnh',
                 icon: Icon(
                   Icons.image_outlined,
-                  color: theme.colorScheme.primary,
+                  color: theme.colorScheme.onSurface,
                 ),
                 onPressed: widget.onPickImage,
               ),
@@ -142,7 +142,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 tooltip: 'Biểu tượng cảm xúc',
                 icon: Icon(
                   Icons.emoji_emotions_outlined,
-                  color: theme.colorScheme.primary,
+                  color: theme.colorScheme.onSurface,
                 ),
                 onPressed: () => _showEmotePicker(context),
               ),
@@ -194,9 +194,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   return IconButton(
                     tooltip: 'Gửi',
                     icon: Icon(
-                      Icons.send_rounded,
+                      Icons.arrow_upward_rounded,
                       color: canSend
-                          ? theme.colorScheme.primary
+                          ? theme.colorScheme.onSurface
                           : theme.colorScheme.outline.withValues(alpha: 0.5),
                     ),
                     onPressed: canSend ? _handleSend : null,

@@ -17,8 +17,15 @@ import 'posts_list_screen.dart';
 import 'picker_recovery.dart';
 
 class PostComposerScreen extends StatefulWidget {
-  const PostComposerScreen({super.key, this.original});
+  const PostComposerScreen({
+    super.key,
+    this.original,
+    this.inSheet = false,
+    this.scrollController,
+  });
   final Post? original;
+  final bool inSheet;
+  final ScrollController? scrollController;
   @override
   State<PostComposerScreen> createState() => _PostComposerScreenState();
 }
@@ -202,13 +209,24 @@ class _PostComposerScreenState extends State<PostComposerScreen>
     return PopScope(
       canPop: !c.busy && !_picking,
       child: Scaffold(
+        resizeToAvoidBottomInset: !widget.inSheet,
         appBar: AppBar(
+          leading: widget.inSheet
+              ? IconButton(
+                  tooltip: 'Đóng trình soạn bài',
+                  onPressed: c.busy || _picking
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close),
+                )
+              : null,
           title: Text(
             widget.original == null ? 'Tạo bài viết' : 'Sửa bài viết',
           ),
         ),
         body: SafeArea(
           child: ListView(
+            controller: widget.scrollController,
             padding: const EdgeInsets.all(16),
             children: [
               const ListTile(
@@ -222,9 +240,14 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                 enabled: !locked,
                 minLines: 5,
                 maxLines: 14,
+                style: Theme.of(context).textTheme.bodyLarge,
                 decoration: const InputDecoration(
                   hintText: 'Bạn muốn chia sẻ điều gì?',
-                  labelText: 'Nội dung bài viết',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
                 ),
                 onChanged: (value) {
                   c.changeContent(value);
@@ -301,7 +324,8 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                   child: Text(c.message!),
                 ),
               if (c.busy || _picking) ...[
-                LinearProgressIndicator(value: c.progress),
+                if (c.progress != null)
+                  LinearProgressIndicator(value: c.progress),
                 const SizedBox(height: 8),
                 const Text('Đang xử lý, vui lòng chờ…'),
               ],

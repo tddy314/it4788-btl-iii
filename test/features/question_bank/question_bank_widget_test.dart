@@ -27,7 +27,7 @@ Future<QbHarness> pumpApp(
   await tester.pumpWidget(AuthApplication(dependencies: h.dependencies));
   await tester.pumpAndSettle();
   if (openTab) {
-    await tester.tap(find.text('Ngân hàng'));
+    await tester.tap(find.byTooltip('Ngân hàng'));
     await tester.pumpAndSettle();
   }
   addTearDown(() async {
@@ -204,7 +204,13 @@ void main() {
     );
     await tester.tap(find.text('Đề xuất câu hỏi'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w is DropdownButtonFormField<int> &&
+            w.decoration.labelText == 'Lớp học phần *',
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Lớp 1717100').last);
     await tester.pumpAndSettle();
@@ -248,11 +254,13 @@ void main() {
         matching: find.text('Tự biên soạn'),
       );
       await tapVisible(tester, human);
-      final zero = find.descendant(
+      final confidence = find.descendant(
         of: card,
-        matching: find.text('0 · Sai hoàn toàn'),
+        matching: find.byType(DropdownButtonFormField<int>),
       );
-      await tapVisible(tester, zero);
+      await tapVisible(tester, confidence);
+      await tester.tap(find.text('0 · Sai hoàn toàn').last);
+      await tester.pumpAndSettle();
     }
     await tapVisible(tester, find.text('Gửi đề xuất'));
     final post = h.adapter.called('POST', 'sessions/propose').single;

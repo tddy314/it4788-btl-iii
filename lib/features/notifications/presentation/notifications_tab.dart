@@ -1,3 +1,5 @@
+import '../../../core/widgets/app_filter_chip.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/app_scope.dart';
@@ -110,7 +112,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
                 ),
                 child: Row(
                   children: [
-                    FilterChip(
+                    AppFilterChip(
                       label: const Text('Tất cả'),
                       selected: _selectedFilter == NotificationFilter.all,
                       onSelected: (_) => setState(
@@ -118,7 +120,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FilterChip(
+                    AppFilterChip(
                       label: Text(
                         unread > 0 ? 'Chưa đọc ($unread)' : 'Chưa đọc',
                       ),
@@ -128,7 +130,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FilterChip(
+                    AppFilterChip(
                       avatar: const Icon(Icons.school_outlined, size: 16),
                       label: const Text('Ngân hàng đề'),
                       selected: _selectedFilter == NotificationFilter.academic,
@@ -192,7 +194,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
           'Chưa có thông báo liên quan đến ngân hàng câu hỏi.',
         NotificationFilter.all => 'Bạn sẽ nhận được thông báo khi có bạn bè tương tác hoặc kết quả duyệt câu hỏi.',
       };
-      return RefreshIndicator(
+      return RefreshIndicator.noSpinner(
         onRefresh: controller.refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -219,13 +221,14 @@ class _NotificationsTabState extends State<NotificationsTab> {
       );
     }
 
-    return RefreshIndicator(
+    return RefreshIndicator.noSpinner(
       onRefresh: controller.refresh,
       child: ListView.separated(
+        padding: const EdgeInsets.symmetric(vertical: 8),
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: displayItems.length + (controller.hasNext ? 1 : 0),
-        separatorBuilder: (_, _) => const Divider(height: 1, thickness: 0.5),
+        separatorBuilder: (_, _) => const SizedBox(height: 2),
         itemBuilder: (context, index) {
           if (index == displayItems.length) {
             return Padding(

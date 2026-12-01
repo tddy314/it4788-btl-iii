@@ -161,6 +161,8 @@ class Post {
     'my_reaction': result.mine,
     'react_count': result.total,
   });
+  Post withCommentCount(int total) =>
+      Post.fromJson({...toJson(), 'comment_count': total});
 }
 
 class Reaction {

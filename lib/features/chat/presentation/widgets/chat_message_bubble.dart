@@ -103,7 +103,7 @@ class ChatMessageBubble extends StatelessWidget {
                         ),
                   decoration: BoxDecoration(
                     color: isMine
-                        ? theme.colorScheme.primary
+                        ? theme.colorScheme.onSurface
                         : theme.colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(16),
@@ -126,20 +126,19 @@ class ChatMessageBubble extends StatelessWidget {
                 const SizedBox(height: 2),
 
                 // Trạng thái tin nhắn & Thời gian
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  alignment: isMine ? WrapAlignment.end : WrapAlignment.start,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
                   children: [
                     Text(
                       _formatTime(message.createdAt),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.outline,
+                        color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 10,
                       ),
                     ),
-                    if (isMine) ...[
-                      const SizedBox(width: 4),
-                      _buildStatusIcon(context),
-                    ],
+                    if (isMine) ...[_buildStatusIcon(context)],
                   ],
                 ),
               ],
@@ -213,29 +212,20 @@ class ChatMessageBubble extends StatelessWidget {
 
   Widget _buildStatusIcon(BuildContext context) {
     return switch (message.status) {
-      MessageStatus.unconfirmed => GestureDetector(
-        onTap: onRetry,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.help_outline,
-              size: 13,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(width: 2),
-            Text(
-              'Chưa xác nhận · Kiểm tra',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ],
+      MessageStatus.unconfirmed => Tooltip(
+        message: 'Chưa nhận được xác nhận gửi từ máy chủ. Tải lại lịch sử để kiểm tra; không gửi lại tin.',
+        child: TextButton.icon(
+          onPressed: onRetry,
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            textStyle: Theme.of(context).textTheme.labelSmall,
+          ),
+          icon: const Icon(Icons.help_outline, size: 13),
+          label: const Text('Chưa xác nhận gửi · Tải lại'),
         ),
       ),
-      MessageStatus.sending => const SizedBox(
-        width: 10,
-        height: 10,
-        child: CircularProgressIndicator(strokeWidth: 1.5),
-      ),
+      MessageStatus.sending => const Icon(Icons.schedule_rounded, size: 12),
       MessageStatus.sent => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -244,7 +234,7 @@ class ChatMessageBubble extends StatelessWidget {
             size: 13,
             color: message.isRead
                 ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.outline,
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           if (message.isRead) ...[
             const SizedBox(width: 2),

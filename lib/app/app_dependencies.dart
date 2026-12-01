@@ -6,6 +6,7 @@ import '../core/storage/json_cache.dart';
 import '../core/storage/draft_store.dart';
 import '../core/storage/key_value_store.dart';
 import '../core/storage/session_store.dart';
+import 'theme/appearance_controller.dart';
 
 class AppDependencies {
   AppDependencies({
@@ -15,7 +16,11 @@ class AppDependencies {
     required this.cache,
     required this.api,
     required this.drafts,
-  }) : mediaUpload = MediaUploadService(api);
+    AppearanceController? appearance,
+  }) : mediaUpload = MediaUploadService(api),
+       appearance =
+           appearance ?? AppearanceController.preferences();
+  final AppearanceController appearance;
   final AppConfig config;
   final SessionStore session;
   final ConnectionMonitor connection;
@@ -32,6 +37,8 @@ class AppDependencies {
     try {
       await session.restore();
       await connection.start();
+      final appearance = AppearanceController(PreferencesKeyValueStore());
+      await appearance.restore();
       final api = ApiClient(
         config: config,
         session: session,
@@ -44,6 +51,7 @@ class AppDependencies {
         cache: JsonCache(PreferencesKeyValueStore()),
         drafts: DraftStore(secureStorage),
         api: api,
+        appearance: appearance,
       );
     } catch (_) {
       session.dispose();
@@ -56,5 +64,6 @@ class AppDependencies {
     api.close();
     session.dispose();
     connection.dispose();
+    appearance.dispose();
   }
 }

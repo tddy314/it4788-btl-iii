@@ -1,3 +1,5 @@
+import '../../core/widgets/app_filter_chip.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -148,7 +150,7 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
               for (final kind in RelationshipList.values)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
+                  child: AppFilterChip(
                     label: Text(kind.label),
                     selected: _selected == kind,
                     onSelected: (_) => setState(() {
@@ -175,10 +177,10 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
                   onRetry: () => list.load(),
                 );
               }
-              return RefreshIndicator(
+              return RefreshIndicator.noSpinner(
                 onRefresh: () => list.load(),
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.zero,
                   physics: const AlwaysScrollableScrollPhysics(),
                   children: [
                     if (_message != null) SocialNotice(message: _message!),
@@ -187,7 +189,7 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
                         message: list.failure!.message,
                         onRetry: () => list.load(),
                       ),
-                    if (list.loading) const LinearProgressIndicator(),
+                    if (list.loading) const AppLoadingLine(),
                     if (_selected == RelationshipList.sent)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 12),

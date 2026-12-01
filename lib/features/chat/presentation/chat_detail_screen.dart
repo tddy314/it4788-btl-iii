@@ -257,7 +257,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                     ),
                   ],
                 ),
-              if (controller.isDeleting) const LinearProgressIndicator(),
+              if (controller.isDeleting) const AppLoadingLine(),
               // Khu vực danh sách tin nhắn
               Expanded(child: _buildMessagesArea(context, controller)),
 

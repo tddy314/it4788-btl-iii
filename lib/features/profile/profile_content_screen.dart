@@ -88,7 +88,7 @@ class _ProfileContentScreenState extends State<ProfileContentScreen> {
               onRetry: () => _list.load(),
             );
           }
-          return RefreshIndicator(
+          return RefreshIndicator.noSpinner(
             onRefresh: () => _list.load(),
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -99,7 +99,7 @@ class _ProfileContentScreenState extends State<ProfileContentScreen> {
                     message: _list.failure!.message,
                     onRetry: () => _list.load(),
                   ),
-                if (_list.loading) const LinearProgressIndicator(),
+                if (_list.loading) const AppLoadingLine(),
                 if (_list.items.isEmpty)
                   const AppEmptyState(title: 'Chưa có nội dung'),
                 for (final item in _list.items)

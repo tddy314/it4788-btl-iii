@@ -127,7 +127,7 @@ void main() {
       navigator.pushNamed(PostRoutes.detail, arguments: {'postId': 10});
       await tester.pumpAndSettle();
       expect(find.byType(PostDetailScreen), findsOneWidget);
-      expect(find.text('Thích'), findsNothing);
+      expect(find.byTooltip('Thích'), findsNothing);
       expect(find.text('Thử lại'), findsOneWidget);
       expect(adapter.requests.last.path, endsWith('posts/10'));
       expect(tester.takeException(), isNull);

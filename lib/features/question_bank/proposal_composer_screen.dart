@@ -371,17 +371,7 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
           }
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                SizedBox(width: 12),
-                Text('Đang tải lớp học phần…'),
-              ],
-            ),
+            child: Row(children: [Text('Đang tải lớp học phần…')]),
           );
         }
         if (classes.isEmpty) {
@@ -611,22 +601,27 @@ class _QuestionEditor extends StatelessWidget {
             const SizedBox(height: 12),
             Text('Mức tự tin của bạn (0–4) *', style: text.titleSmall),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
+            DropdownButtonFormField<int>(
+              key: ValueKey('$key-confidence-${question.confidence}'),
+              initialValue: question.confidence,
+              isExpanded: true,
+              decoration: const InputDecoration(hintText: 'Chọn mức độ tự tin'),
+              items: [
                 for (var v = 0; v <= 4; v++)
-                  ChoiceChip(
-                    label: Text('$v · ${confidenceLabels[v]}'),
-                    selected: question.confidence == v,
-                    onSelected: enabled
-                        ? (_) {
-                            question.confidence = v;
-                            c.changed(rebuild: true);
-                          }
-                        : null,
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(
+                      '$v · ${confidenceLabels[v]}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
+              onChanged: enabled
+                  ? (value) {
+                      question.confidence = value;
+                      c.changed(rebuild: true);
+                    }
+                  : null,
             ),
             errorLine(errors['$key.confidence']),
           ],

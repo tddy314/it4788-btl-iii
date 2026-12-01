@@ -181,7 +181,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           ),
           body: Column(
             children: [
-              if (_isOpeningChat) const LinearProgressIndicator(minHeight: 2),
+              if (_isOpeningChat) const AppLoadingLine(),
               // Thanh tìm kiếm nhanh bạn bè và cuộc trò chuyện
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -314,7 +314,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
     if (items.isEmpty) {
       if (controller.hasNext) {
-        return RefreshIndicator(
+        return RefreshIndicator.noSpinner(
           onRefresh: controller.refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -337,7 +337,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       }
       if (hasFriends) {
         final theme = Theme.of(context);
-        return RefreshIndicator(
+        return RefreshIndicator.noSpinner(
           onRefresh: controller.refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -376,7 +376,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       );
     }
 
-    return RefreshIndicator(
+    return RefreshIndicator.noSpinner(
       onRefresh: controller.refresh,
       child: ListView.separated(
         controller: _scrollController,
@@ -425,7 +425,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               style: TextStyle(
                 color: hasUnread
                     ? theme.colorScheme.onSurface
-                    : theme.colorScheme.outline,
+                    : theme.colorScheme.onSurfaceVariant,
                 fontWeight: hasUnread ? FontWeight.w600 : FontWeight.normal,
               ),
             ),

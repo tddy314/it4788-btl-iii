@@ -1,3 +1,5 @@
+import '../../core/widgets/app_filter_chip.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -114,7 +116,7 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
         for (final status in <SessionStatus?>[null, ...SessionStatus.filters])
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
+            child: AppFilterChip(
               label: Text(status?.label ?? 'Tất cả'),
               selected: _status == status,
               onSelected: (_) => _filter(status),
@@ -137,7 +139,7 @@ class _SubmissionCard extends StatelessWidget {
       if (item.classCode.isNotEmpty) 'Lớp ${item.classCode}',
     ].join(' · ');
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      margin: EdgeInsets.zero,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,

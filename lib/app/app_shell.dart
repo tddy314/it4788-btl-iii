@@ -1,13 +1,16 @@
+import '../core/widgets/app_glass_surface.dart';
+
 import 'package:flutter/material.dart';
 
 import '../core/widgets/app_states.dart';
 
-enum AppTab { feed, questionBank, friends, notifications, profile }
+enum AppTab { feed, questionBank, friends, notifications, profile, messages }
 
 /// Chỉ khung điều hướng. Các feature cung cấp nội dung qua builders.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, this.builders = const {}});
+  const AppShell({super.key, this.builders = const {}, this.onComposePost});
   final Map<AppTab, WidgetBuilder> builders;
+  final Future<void> Function(BuildContext)? onComposePost;
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -15,23 +18,100 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selected = 0;
   final _visited = <int>{0};
+  final _pages = <AppTab, Widget>{};
+  bool _composing = false;
+  static const _destinations = <AppTab?>[
+    AppTab.feed,
+    AppTab.questionBank,
+    AppTab.friends,
+    null,
+    AppTab.notifications,
+    AppTab.messages,
+    AppTab.profile,
+  ];
+
+  Future<void> _compose() async {
+    if (_composing || widget.onComposePost == null) return;
+    setState(() => _composing = true);
+    try {
+      await widget.onComposePost!(context);
+    } finally {
+      if (mounted) setState(() => _composing = false);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pages.clear();
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _pages.removeWhere(
+      (tab, _) => oldWidget.builders[tab] != widget.builders[tab],
+    );
+  }
+
+  Widget _page(AppTab tab) => _pages.putIfAbsent(
+    tab,
+    () =>
+        widget.builders[tab]?.call(context) ??
+        const AppEmptyState(message: 'Nội dung sẽ được hiển thị tại đây.'),
+  );
   static const _labels = [
     'Bảng tin',
     'Ngân hàng',
     'Bạn bè',
     'Thông báo',
     'Cá nhân',
+    'Tin nhắn',
   ];
   static const _icons = [
     Icons.home_outlined,
     Icons.menu_book_outlined,
     Icons.people_outline,
-    Icons.notifications_outlined,
+    Icons.favorite_border_rounded,
     Icons.person_outline,
+    Icons.chat_bubble_outline_rounded,
+  ];
+  static const _selectedIcons = [
+    Icons.home_rounded,
+    Icons.menu_book_rounded,
+    Icons.people_rounded,
+    Icons.favorite_rounded,
+    Icons.person_rounded,
+    Icons.chat_bubble_rounded,
   ];
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_selected == 0 ? 'SQB' : _labels[_selected])),
+    extendBody: true,
+    appBar:
+        _selected == AppTab.notifications.index ||
+            _selected == AppTab.messages.index
+        ? null
+        : AppBar(
+            title: _selected == 0
+                ? const Text(
+                    'SQB',
+                    style: TextStyle(
+                      fontSize: 27,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -1.5,
+                    ),
+                  )
+                : Text(_labels[_selected]),
+            actions: [
+              IconButton(
+                tooltip: 'Đoạn chat',
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 22),
+                onPressed: () =>
+                    Navigator.of(context).pushNamed('/conversations'),
+              ),
+              const SizedBox(width: 12),
+            ],
+          ),
     body: IndexedStack(
       index: _selected,
       children: [
@@ -39,22 +119,98 @@ class _AppShellState extends State<AppShell> {
           if (!_visited.contains(tab.index))
             const SizedBox.shrink()
           else
-            widget.builders[tab]?.call(context) ??
-                const AppEmptyState(
-                  message: 'Nội dung sẽ được hiển thị tại đây.',
-                ),
+            TickerMode(
+              enabled: tab.index == _selected,
+              child: tab == AppTab.feed
+                  ? _page(tab)
+                  : SafeArea(top: false, child: _page(tab)),
+            ),
       ],
     ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: _selected,
-      onDestinationSelected: (index) => setState(() {
-        _selected = index;
-        _visited.add(index);
-      }),
-      destinations: [
-        for (var i = 0; i < _labels.length; i++)
-          NavigationDestination(icon: Icon(_icons[i]), label: _labels[i]),
-      ],
+    bottomNavigationBar: AppGlassSurface(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            AnimatedPositioned(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              left:
+                  _destinations.indexOf(AppTab.values[_selected]) *
+                      constraints.maxWidth /
+                      7 +
+                  5,
+              top: 8,
+              width: constraints.maxWidth / 7 - 10,
+              height: 44,
+              child: IgnorePointer(
+                child: AppGlassSurface(
+                  highlight: true,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+            NavigationBar(
+              backgroundColor: Colors.transparent,
+              height: 60,
+              animationDuration: Duration.zero,
+              selectedIndex: _destinations.indexOf(AppTab.values[_selected]),
+              onDestinationSelected: (index) {
+                final tab = _destinations[index];
+                if (tab == null) {
+                  _compose();
+                  return;
+                }
+                if (tab.index == _selected) return;
+                setState(() {
+                  _selected = tab.index;
+                  _visited.add(tab.index);
+                });
+              },
+              destinations: [
+                for (final tab in _destinations)
+                  if (tab == null)
+                    NavigationDestination(
+                      enabled: !_composing && widget.onComposePost != null,
+                      icon: Container(
+                        width: 42,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.add_rounded,
+                          size: 29,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                      label: 'Tạo bài viết',
+                      tooltip: 'Tạo bài viết',
+                    )
+                  else
+                    NavigationDestination(
+                      icon: Icon(
+                        _icons[tab.index],
+                        size: 25,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      selectedIcon: Icon(
+                        _selectedIcons[tab.index],
+                        size: 25,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                      label: _labels[tab.index],
+                      tooltip: _labels[tab.index],
+                    ),
+              ],
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }

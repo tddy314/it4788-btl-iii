@@ -56,11 +56,13 @@ class NotificationTile extends StatelessWidget {
     final isUnread = !notification.isRead;
     final actor = notification.actor;
 
-    return Material(
+    return Card(
+      margin: EdgeInsets.zero,
       color: isUnread
-          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.25)
+          ? theme.colorScheme.surfaceContainerHighest
           : theme.colorScheme.surface,
       child: InkWell(
+        borderRadius: BorderRadius.zero,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -74,7 +76,7 @@ class NotificationTile extends StatelessWidget {
                   AppAvatar(
                     imageUrl: actor?.avatarUrl ?? notification.iconUrl,
                     name: actor?.fullName ?? '',
-                    size: 52,
+                    size: 40,
                   ),
                   Positioned(
                     bottom: -2,
@@ -102,7 +104,7 @@ class NotificationTile extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
 
               // Nội dung thông báo
               Expanded(

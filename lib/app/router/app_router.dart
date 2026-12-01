@@ -15,11 +15,13 @@ class AppRouter {
     this.loginBuilder,
     this.tabBuilders = const {},
     this.protectedRoutes = const {},
+    this.onComposePost,
   });
   final SessionStore session;
   final WidgetBuilder? loginBuilder;
   final Map<AppTab, WidgetBuilder> tabBuilders;
   final Map<String, WidgetBuilder> protectedRoutes;
+  final Future<void> Function(BuildContext)? onComposePost;
 
   Route<void> onGenerateRoute(RouteSettings settings) {
     final isLogin = settings.name == AppRoutes.login;
@@ -38,7 +40,8 @@ class AppRouter {
             ),
           );
     } else if (settings.name == AppRoutes.home || isLogin) {
-      builder = (_) => AppShell(builders: tabBuilders);
+      builder = (_) =>
+          AppShell(builders: tabBuilders, onComposePost: onComposePost);
     } else {
       builder =
           protectedRoutes[settings.name] ??

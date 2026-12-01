@@ -18,6 +18,7 @@ class SqbApp extends StatefulWidget {
     this.tabBuilders = const {},
     this.protectedRoutes = const {},
     this.navigatorKey,
+    this.onComposePost,
   }) : startingChild = null;
   const SqbApp.starting({super.key, required Widget child})
     : startingChild = child,
@@ -25,6 +26,7 @@ class SqbApp extends StatefulWidget {
       loginBuilder = null,
       tabBuilders = const {},
       protectedRoutes = const {},
+      onComposePost = null,
       navigatorKey = null;
   final GlobalKey<NavigatorState>? navigatorKey;
   final AppDependencies? dependencies;
@@ -32,6 +34,7 @@ class SqbApp extends StatefulWidget {
   final WidgetBuilder? loginBuilder;
   final Map<AppTab, WidgetBuilder> tabBuilders;
   final Map<String, WidgetBuilder> protectedRoutes;
+  final Future<void> Function(BuildContext)? onComposePost;
   @override
   State<SqbApp> createState() => _SqbAppState();
 }
@@ -58,6 +61,15 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final appearance = widget.dependencies?.appearance;
+    if (appearance == null) return _buildApp(context);
+    return ListenableBuilder(
+      listenable: appearance,
+      builder: (context, _) => _buildApp(context),
+    );
+  }
+
+  Widget _buildApp(BuildContext context) {
     final dependencies = widget.dependencies;
     if (dependencies == null) {
       return _material(
@@ -74,6 +86,7 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
             loginBuilder: widget.loginBuilder,
             tabBuilders: widget.tabBuilders,
             protectedRoutes: widget.protectedRoutes,
+            onComposePost: widget.onComposePost,
           );
           // Đổi tài khoản/logout phải bỏ toàn bộ navigation stack của user cũ.
           return _material(
@@ -102,6 +115,8 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
     title: 'SQB',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: widget.dependencies?.appearance.mode ?? ThemeMode.light,
     locale: const Locale('vi'),
     supportedLocales: const [Locale('vi')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,

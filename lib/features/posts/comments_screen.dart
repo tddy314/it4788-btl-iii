@@ -10,8 +10,8 @@ import '../../core/errors/app_failure.dart';
 import '../../core/network/connection_monitor.dart';
 import '../../core/storage/draft_store.dart';
 import '../../core/validation/validators.dart';
-import '../../core/widgets/app_network_image.dart';
 import '../../core/widgets/app_states.dart';
+import 'comment_row.dart';
 import 'paged_controller.dart';
 import 'post_models.dart';
 import 'posts_repository.dart';
@@ -25,12 +25,14 @@ class CommentsScreen extends StatefulWidget {
     this.embedded = false,
     this.scrollController,
     this.onClose,
+    this.onMutation,
   });
   final int postId;
   final int? parentId;
   final bool embedded;
   final ScrollController? scrollController;
   final VoidCallback? onClose;
+  final VoidCallback? onMutation;
   @override
   State<CommentsScreen> createState() => _CommentsScreenState();
 }
@@ -44,7 +46,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
   final _inputFocus = FocusNode();
   final _replies = <int, PagedController<PostComment>>{};
   final _confirmedReplies = <int, Map<int, PostComment>>{};
-  final _replyCounts = <int, int>{};
+  // (adjusted total, server snapshot it was based on). A newer parent total
+  // must supersede a local adjustment after refresh/load-more.
+  final _replyCounts = <int, (int, int)>{};
 
   Iterable<PostComment> get _knownComments sync* {
     yield* _list?.items ?? <PostComment>[];
@@ -72,16 +76,17 @@ class _CommentsScreenState extends State<CommentsScreen> {
           if (!c.deleted) c.id,
       }.length;
     }
-    return _replyCounts[parent.id] ?? parent.replyCount;
+    final adjusted = _replyCounts[parent.id];
+    return adjusted != null && adjusted.$2 == parent.replyCount
+        ? adjusted.$1
+        : parent.replyCount;
   }
 
   void _adjustReplyCount(int parentId, int delta) {
     for (final parent in _knownComments) {
       if (parent.id == parentId) {
-        _replyCounts[parentId] = (_replyCount(parent) + delta).clamp(
-          0,
-          1 << 31,
-        );
+        final total = (_replyCount(parent) + delta).clamp(0, 1 << 31);
+        _replyCounts[parentId] = (total, parent.replyCount);
         return;
       }
     }
@@ -124,6 +129,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
 
   void _changed() {
     if (_list != null) {
+      _discardStaleReplyCounts(_list!.items);
       final received = _list!.items.map((c) => c.id).toSet();
       _confirmedComments.removeWhere((id, _) => received.contains(id));
       if (_list!.failure != null && accessRevoked(_list!.failure!)) {
@@ -131,6 +137,15 @@ class _CommentsScreenState extends State<CommentsScreen> {
       }
     }
     if (mounted) setState(() {});
+  }
+
+  void _discardStaleReplyCounts(Iterable<PostComment> comments) {
+    for (final parent in comments) {
+      final adjusted = _replyCounts[parent.id];
+      if (adjusted != null && adjusted.$2 != parent.replyCount) {
+        _replyCounts.remove(parent.id);
+      }
+    }
   }
 
   Future<void> _restore() async {
@@ -235,6 +250,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
           confirmedItems.remove(confirmedItems.keys.first);
         }
       });
+      widget.onMutation?.call();
       await _save();
       _message = 'Đã gửi bình luận.';
       if (_replyTarget != null) await _replies[parentId]?.refresh();
@@ -314,6 +330,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
       _replies[id] = list;
       list.addListener(() {
         if (!mounted) return;
+        _discardStaleReplyCounts(list.items);
         final received = list.items.map((c) => c.id).toSet();
         _confirmedReplies[id]?.removeWhere((id, _) => received.contains(id));
         if (list.failure != null && accessRevoked(list.failure!)) {
@@ -403,6 +420,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
           items.remove(comment.id);
         }
         list.removeWhere((c) => c.id == comment.id);
+        widget.onMutation?.call();
       }
     } on AppFailure catch (e) {
       if (uncertainWrite(e)) _deleteUnknown.add(comment.id);
@@ -426,28 +444,15 @@ class _CommentsScreenState extends State<CommentsScreen> {
     super.dispose();
   }
 
-  Widget _pendingTile() => Card(
+  Widget _pendingTile() => CommentRow(
     key: const ValueKey('pending-comment'),
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Bạn', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Text(_pendingContent!),
-          const SizedBox(height: 4),
-          Text(
-            _sending
-                ? 'Đang gửi…'
-                : _uncertain
-                ? 'Chưa xác nhận được'
-                : 'Gửi thất bại',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    ),
+    author: const PostAuthor(null, 'Bạn', ''),
+    content: _pendingContent!,
+    status: _sending
+        ? 'Đang gửi…'
+        : _uncertain
+        ? 'Chưa xác nhận được'
+        : 'Gửi thất bại',
   );
 
   Widget _commentSection(
@@ -457,68 +462,37 @@ class _CommentsScreenState extends State<CommentsScreen> {
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  AppAvatar(
-                    name: comment.author.name,
-                    imageUrl: comment.author.avatar,
-                    size: 36,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      comment.author.name,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
-                  if (!comment.deleted &&
-                      comment.author.id?.toString() == _user)
-                    IconButton(
-                      tooltip: _deleteUnknown.contains(comment.id)
-                          ? 'Kiểm tra kết quả xóa'
-                          : 'Xóa bình luận',
-                      onPressed: _deleting.contains(comment.id)
-                          ? null
-                          : () => _delete(comment, thread: thread),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                comment.deleted
-                    ? 'Bình luận không còn hiển thị.'
-                    : comment.content,
-              ),
-              Text(
-                postTime(comment.createdAt),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (!comment.deleted)
-                TextButton(
-                  key: ValueKey('reply-${comment.id}'),
-                  onPressed: !_ready || _sending
-                      ? null
-                      : () => _selectReply(comment),
-                  child: Text('Phản hồi (${_replyCount(comment)})'),
-                ),
-            ],
-          ),
-        ),
+      CommentRow(
+        author: comment.author,
+        content: comment.content,
+        createdAt: comment.createdAt,
+        deleted: comment.deleted,
+        isReply: ancestors.isNotEmpty,
+        showThreadLine: _replies.containsKey(comment.id),
+        replyCount: _replyCount(comment),
+        replyKey: ValueKey('reply-${comment.id}'),
+        onReply: !_ready || _sending ? null : () => _selectReply(comment),
+        canDelete: !comment.deleted && comment.author.id?.toString() == _user,
+        deleting: _deleting.contains(comment.id),
+        deleteUnknown: _deleteUnknown.contains(comment.id),
+        onDelete: () => _delete(comment, thread: thread),
       ),
       if (!comment.deleted &&
           !ancestors.contains(comment.id) &&
           _replies.containsKey(comment.id))
-        Padding(
-          padding: EdgeInsets.only(left: ancestors.length < 2 ? 16 : 0),
+        Container(
+          margin: EdgeInsets.only(left: ancestors.length < 2 ? 23 : 0),
+          padding: EdgeInsets.only(left: ancestors.length < 2 ? 12 : 0),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+          ),
           child: _replyThread(comment, {...ancestors, comment.id}),
         ),
+      if (ancestors.isEmpty) const Divider(height: 1),
     ],
   );
 
@@ -540,7 +514,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
       key: ValueKey('replies-${parent.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (list.busy) const LinearProgressIndicator(),
+        if (list.busy) const AppLoadingLine(),
         if (list.failure != null)
           AppErrorState(message: list.failure!.message, onRetry: list.refresh),
         if (allowed && _pendingContent != null && _replyTarget?.id == parent.id)
@@ -570,25 +544,26 @@ class _CommentsScreenState extends State<CommentsScreen> {
       ...?list?.items,
     ];
     final body = SafeArea(
+      top: false,
       child: list == null
           ? const AppLoadingState()
           : LayoutBuilder(
               builder: (context, bounds) => Column(
                 children: [
                   Expanded(
-                    child: RefreshIndicator(
+                    child: RefreshIndicator.noSpinner(
                       onRefresh: _refresh,
                       child: ListView(
                         controller: widget.scrollController,
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         children: [
                           if (list.failure != null)
                             AppErrorState(
                               message: list.failure!.message,
                               onRetry: _refresh,
                             ),
-                          if (list.busy) const LinearProgressIndicator(),
+                          if (list.busy) const AppLoadingLine(),
                           if (_pendingContent != null &&
                               canShowContent &&
                               _replyTarget == null)
@@ -617,107 +592,191 @@ class _CommentsScreenState extends State<CommentsScreen> {
                     constraints: BoxConstraints(
                       maxHeight: bounds.maxHeight * .72,
                     ),
-                    child: SingleChildScrollView(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_message != null &&
-                                _message != list.failure?.message)
-                              Text(_message!),
-                            if (_uncertain)
-                              Wrap(
-                                children: [
-                                  TextButton(
-                                    onPressed: _sending ? null : _review,
-                                    child: const Text('Tải lại để kiểm tra'),
-                                  ),
-                                  if (_reviewed)
-                                    if (reviewList!.items.any(
-                                      (entry) =>
-                                          !entry.deleted &&
-                                          entry.author.id?.toString() ==
-                                              _user &&
-                                          entry.content ==
-                                              EmoteConverter.convert(
-                                                _text.text.trim(),
-                                              ),
-                                    ))
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surface,
+                        border: Border(
+                          top: BorderSide(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_message != null &&
+                                  _message != list.failure?.message)
+                                Text(_message!),
+                              if (_uncertain)
+                                Wrap(
+                                  children: [
+                                    TextButton(
+                                      onPressed: _sending ? null : _review,
+                                      child: const Text('Tải lại để kiểm tra'),
+                                    ),
+                                    if (_reviewed)
+                                      if (reviewList!.items.any(
+                                        (entry) =>
+                                            !entry.deleted &&
+                                            entry.author.id?.toString() ==
+                                                _user &&
+                                            entry.content ==
+                                                EmoteConverter.convert(
+                                                  _text.text.trim(),
+                                                ),
+                                      ))
+                                        TextButton(
+                                          onPressed: () async {
+                                            _text.clear();
+                                            setState(() {
+                                              _uncertain = false;
+                                              _pendingContent = null;
+                                              _reviewed = false;
+                                              _message = null;
+                                            });
+                                            await _save();
+                                          },
+                                          child: const Text(
+                                            'Đã thấy bình luận, đóng bản nháp',
+                                          ),
+                                        ),
+                                    if (_reviewed)
                                       TextButton(
-                                        onPressed: () async {
-                                          _text.clear();
-                                          setState(() {
-                                            _uncertain = false;
-                                            _pendingContent = null;
-                                            _reviewed = false;
-                                            _message = null;
-                                          });
-                                          await _save();
-                                        },
+                                        onPressed: _allowRetry,
                                         child: const Text(
-                                          'Đã thấy bình luận, đóng bản nháp',
+                                          'Tôi đã kiểm tra, cho gửi lại',
                                         ),
                                       ),
-                                  if (_reviewed)
-                                    TextButton(
-                                      onPressed: _allowRetry,
-                                      child: const Text(
-                                        'Tôi đã kiểm tra, cho gửi lại',
+                                  ],
+                                ),
+                              if (_replyTarget != null && canShowContent)
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Đang trả lời ${_replyTarget!.author.name}',
                                       ),
                                     ),
-                                ],
-                              ),
-                            if (_replyTarget != null && canShowContent)
+                                    IconButton(
+                                      tooltip: 'Hủy trả lời',
+                                      onPressed: !_ready || _sending
+                                          ? null
+                                          : () => _selectReply(null),
+                                      icon: const Icon(Icons.close),
+                                    ),
+                                  ],
+                                ),
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Expanded(
-                                    child: Text(
-                                      'Đang trả lời ${_replyTarget!.author.name}',
+                                    child: TextField(
+                                      controller: _text,
+                                      focusNode: _inputFocus,
+                                      enabled:
+                                          _ready && !_sending && !_uncertain,
+                                      minLines: 1,
+                                      maxLines: 4,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(fontSize: 15, height: 1.4),
+                                      onChanged: (_) {
+                                        if (_durable) _message = null;
+                                        _pendingContent = null;
+                                        unawaited(_save());
+                                        setState(() {});
+                                      },
+                                      decoration: InputDecoration(
+                                        hintText: _replyTarget == null
+                                            ? 'Viết bình luận…'
+                                            : 'Viết phản hồi…',
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 12,
+                                            ),
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            24,
+                                          ),
+                                        ),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            24,
+                                          ),
+                                          borderSide: BorderSide(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .outlineVariant,
+                                          ),
+                                        ),
+                                        focusedBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            24,
+                                          ),
+                                          borderSide: BorderSide(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: 'Hủy trả lời',
-                                    onPressed: !_ready || _sending
+                                  const SizedBox(width: 8),
+                                  IconButton.filled(
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                      foregroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .surface,
+                                    ),
+                                    tooltip: _sending
+                                        ? 'Đang gửi…'
+                                        : 'Gửi bình luận',
+                                    onPressed:
+                                        !_ready ||
+                                            _sending ||
+                                            _uncertain ||
+                                            (list.failure != null &&
+                                                accessRevoked(list.failure!))
                                         ? null
-                                        : () => _selectReply(null),
-                                    icon: const Icon(Icons.close),
+                                        : _send,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.arrow_upward_rounded,
+                                      size: 24,
+                                    ),
                                   ),
                                 ],
                               ),
-                            TextField(
-                              controller: _text,
-                              focusNode: _inputFocus,
-                              enabled: _ready && !_sending && !_uncertain,
-                              minLines: 1,
-                              maxLines: 4,
-                              onChanged: (_) {
-                                if (_durable) _message = null;
-                                _pendingContent = null;
-                                unawaited(_save());
-                                setState(() {});
-                              },
-                              decoration: InputDecoration(
-                                labelText: 'Viết bình luận…',
-                                counterText:
-                                    '${Validators.wordCount(_text.text)}/500 từ',
-                              ),
-                            ),
-                            FilledButton.icon(
-                              onPressed:
-                                  !_ready ||
-                                      _sending ||
-                                      _uncertain ||
-                                      (list.failure != null &&
-                                          accessRevoked(list.failure!))
-                                  ? null
-                                  : _send,
-                              icon: const Icon(Icons.send_outlined),
-                              label: Text(
-                                _sending ? 'Đang gửi…' : 'Gửi bình luận',
-                              ),
-                            ),
-                          ],
+                              if (_text.text.isNotEmpty)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 4,
+                                      right: 56,
+                                    ),
+                                    child: Text(
+                                      '${Validators.wordCount(_text.text)}/500 từ',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -727,28 +786,46 @@ class _CommentsScreenState extends State<CommentsScreen> {
             ),
     );
     if (widget.embedded) {
-      return Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 16, right: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Bình luận',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+      return ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: Column(
+          children: [
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(top: 8, bottom: 4),
+                width: 32,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                IconButton(
-                  tooltip: 'Đóng bình luận',
-                  onPressed: widget.onClose,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+              ),
             ),
-          ),
-          Expanded(child: body),
-        ],
+            Padding(
+              padding: const EdgeInsets.only(left: 16, right: 8),
+              child: Row(
+                children: [
+                  const SizedBox(width: 48),
+                  Expanded(
+                    child: Text(
+                      'Bình luận',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Đóng bình luận',
+                    onPressed: widget.onClose,
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(child: body),
+          ],
+        ),
       );
     }
     return Scaffold(

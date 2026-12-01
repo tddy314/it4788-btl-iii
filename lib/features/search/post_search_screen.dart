@@ -82,7 +82,7 @@ class _PostSearchScreenState extends State<PostSearchScreen> {
                 ],
               ),
             ),
-            if (controller.loading) const LinearProgressIndicator(),
+            if (controller.loading) const AppLoadingLine(),
             if (controller.failure != null && controller.items.isNotEmpty)
               MaterialBanner(
                 content: Text(controller.failure!.message),
@@ -94,7 +94,7 @@ class _PostSearchScreenState extends State<PostSearchScreen> {
                 ],
               ),
             Expanded(
-              child: RefreshIndicator(
+              child: RefreshIndicator.noSpinner(
                 onRefresh: controller.search,
                 child: ListView.builder(
                   controller: _scroll,

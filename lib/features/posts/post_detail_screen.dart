@@ -19,11 +19,13 @@ class PostDetailScreen extends StatefulWidget {
     this.initial,
     this.onChanged,
     this.onUnavailable,
+    this.initialAction,
   });
   final int id;
   final Post? initial;
   final ValueChanged<Post>? onChanged;
   final VoidCallback? onUnavailable;
+  final String? initialAction;
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
 }
@@ -34,6 +36,26 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   AppFailure? _failure;
   bool _busy = false, _deleting = false, _deleteUncertain = false;
   final _cancel = CancelToken();
+  late String? _pendingAction = widget.initialAction;
+
+  void _runInitialAction() {
+    if (!mounted || _busy || _post == null || _pendingAction == null) return;
+    final action = _pendingAction;
+    _pendingAction = null;
+    final owner =
+        _post!.author.id?.toString() ==
+        AppScope.of(context).session.tokens?.userId;
+    if (owner && action == 'edit' && _post!.type == 'SOCIAL_POST') _edit();
+    if (owner && action == 'delete') _delete();
+    if (!owner && action == 'report') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ReportPostScreen(postId: widget.id),
+        ),
+      );
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -57,6 +79,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         _deleteUncertain = false;
       });
       widget.onChanged?.call(post);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _runInitialAction());
     } on AppFailure catch (e) {
       if (!mounted) return;
       setState(() => _failure = e);
@@ -174,12 +197,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
         ],
       ),
-      body: RefreshIndicator(
+      body: RefreshIndicator.noSpinner(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            if (_busy || _deleting) const LinearProgressIndicator(),
+            if (_busy || _deleting) const AppLoadingLine(),
             if (_failure != null)
               AppErrorState(
                 message: _deleteUncertain

@@ -116,7 +116,7 @@ class _FriendFinderScreenState extends State<FriendFinderScreen> {
         onRetry: controller.refresh,
       );
     }
-    return RefreshIndicator(
+    return RefreshIndicator.noSpinner(
       onRefresh: controller.refresh,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
@@ -128,7 +128,7 @@ class _FriendFinderScreenState extends State<FriendFinderScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (controller.loading) const LinearProgressIndicator(),
+                if (controller.loading) const AppLoadingLine(),
                 if (controller.failure != null)
                   SocialNotice(
                     message: controller.failure!.message,

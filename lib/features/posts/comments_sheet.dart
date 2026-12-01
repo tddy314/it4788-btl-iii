@@ -6,13 +6,14 @@ import 'comments_screen.dart';
 PersistentBottomSheetController showPostComments(
   BuildContext context, {
   required int postId,
+  VoidCallback? onMutation,
 }) {
   late PersistentBottomSheetController sheet;
   sheet = Scaffold.of(context).showBottomSheet(
     (_) => DraggableScrollableSheet(
-      initialChildSize: .62,
+      initialChildSize: .76,
       minChildSize: .28,
-      maxChildSize: .88,
+      maxChildSize: .92,
       expand: false,
       shouldCloseOnMinExtent: false,
       builder: (_, scroll) => CommentsScreen(
@@ -20,9 +21,10 @@ PersistentBottomSheetController showPostComments(
         embedded: true,
         scrollController: scroll,
         onClose: () => sheet.close(),
+        onMutation: onMutation,
       ),
     ),
-    showDragHandle: true,
+    showDragHandle: false,
     enableDrag: true,
     backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(

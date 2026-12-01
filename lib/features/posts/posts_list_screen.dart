@@ -60,11 +60,12 @@ class _PostsListScreenState extends State<PostsListScreen> {
     widget.onUnavailable?.call(id);
   }
 
-  void _open(Post p) => Navigator.of(context).push(
+  void _open(Post p, {String? action}) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => PostDetailScreen(
         id: p.id,
         initial: p,
+        initialAction: action,
         onChanged: _updatePost,
         onUnavailable: () => _removePost(p.id),
       ),
@@ -86,12 +87,12 @@ class _PostsListScreenState extends State<PostsListScreen> {
       ),
       body: c == null
           ? const AppLoadingState()
-          : RefreshIndicator(
+          : RefreshIndicator.noSpinner(
               onRefresh: c.refresh,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
-                  if (c.busy) const LinearProgressIndicator(),
+                  if (c.busy) const AppLoadingLine(),
                   if (c.failure != null)
                     AppErrorState(
                       message: c.failure!.message,
@@ -114,6 +115,7 @@ class _PostsListScreenState extends State<PostsListScreen> {
                       onChanged: _updatePost,
                       onUnavailable: () => _removePost(p.id),
                       onOpen: () => _open(p),
+                      onAction: (action) => _open(p, action: action),
                     ),
                     if (widget.canConfirm?.call(p) == true)
                       TextButton.icon(

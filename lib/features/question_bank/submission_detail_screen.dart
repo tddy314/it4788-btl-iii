@@ -205,14 +205,13 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
       );
     }
     final failure = controller.failure;
-    return RefreshIndicator(
+    return RefreshIndicator.noSpinner(
       onRefresh: controller.load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          if (controller.isLoading || _deleting)
-            const LinearProgressIndicator(),
+          if (controller.isLoading || _deleting) const AppLoadingLine(),
           if (failure != null)
             QbNotice(
               message: failure.message,

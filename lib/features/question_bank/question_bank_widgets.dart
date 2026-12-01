@@ -147,8 +147,7 @@ class QbPagedList<T> extends StatelessWidget {
       final failure = controller.failure;
       final top = <Widget>[
         ?header,
-        if (controller.isRefreshing && items.isNotEmpty)
-          const LinearProgressIndicator(),
+        if (controller.isRefreshing && items.isNotEmpty) const AppLoadingLine(),
         if (failure != null && items.isNotEmpty)
           QbNotice(
             message: failure.message,
@@ -204,22 +203,16 @@ class QbPagedList<T> extends StatelessWidget {
           ),
         );
       }
-      return RefreshIndicator(onRefresh: controller.refresh, child: body);
+      return RefreshIndicator.noSpinner(
+        onRefresh: controller.refresh,
+        child: body,
+      );
     },
   );
 
   Widget _footer(BuildContext context) {
     if (controller.isLoadingMore) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Center(
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      );
+      return const AppLoadingLine();
     }
     final failure = controller.loadMoreFailure;
     if (failure != null) {

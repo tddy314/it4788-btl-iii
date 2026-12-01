@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../app/theme/app_colors.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_text_field.dart';
 import 'auth_controller.dart';
@@ -49,23 +48,30 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SizedBox(height: 48),
+                        const SizedBox(height: 28),
+                        const SizedBox(height: 24),
                         Text(
                           'SQB',
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.displayLarge
+                          style: Theme.of(context).textTheme.displayMedium
                               ?.copyWith(
-                                color: AppColors.primary,
                                 fontWeight: FontWeight.w800,
+                                letterSpacing: -2,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 12),
                         Text(
-                          'Cộng đồng học tập',
+                          'Cùng học. Cùng chia sẻ.',
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                         ),
-                        const SizedBox(height: 40),
+                        const SizedBox(height: 32),
                         Text(
                           'Đăng nhập',
                           style: Theme.of(context).textTheme.headlineSmall,
@@ -129,9 +135,20 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: _submit,
                         ),
                         const SizedBox(height: 24),
-                        const Text(
-                          'Nếu quên mật khẩu hoặc chưa có tài khoản, vui lòng liên hệ giảng viên.',
-                          textAlign: TextAlign.center,
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant,
+                              ),
+                            ),
+                          ),
+                          child: const Text(
+                            'Nếu quên mật khẩu hoặc chưa có tài khoản, vui lòng liên hệ giảng viên.',
+                          ),
                         ),
                         const SizedBox(height: 24),
                       ],
