@@ -11,6 +11,7 @@ import 'post_composer_screen.dart';
 import 'post_models.dart';
 import 'posts_repository.dart';
 import 'report_post_screen.dart';
+import 'comments_screen.dart';
 
 class PostDetailScreen extends StatefulWidget {
   const PostDetailScreen({
@@ -197,37 +198,47 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
         ],
       ),
-      body: RefreshIndicator.noSpinner(
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            if (_busy || _deleting) const AppLoadingLine(),
-            if (_failure != null)
-              AppErrorState(
-                message: _deleteUncertain
-                    ? 'Chưa rõ bài đã xóa hay chưa. Kiểm tra lại trước khi thực hiện tiếp.'
-                    : _failure!.message,
-                onRetry: _load,
+      body: p == null
+          ? _busy && _failure == null
+                ? const AppLoadingState()
+                : AppErrorState(
+                    message: _failure?.message ?? 'Đang tải bài viết…',
+                    onRetry: _load,
+                  )
+          : CommentsScreen(
+              postId: widget.id,
+              embedded: true,
+              threadedPages: true,
+              onMutation: _load,
+              onRefreshHeader: _load,
+              headerBuilder: (reply) => Column(
+                children: [
+                  if (_busy || _deleting) const AppLoadingLine(),
+                  if (_failure != null)
+                    AppErrorState(
+                      message: _deleteUncertain
+                          ? 'Chưa rõ bài đã xóa hay chưa. Kiểm tra lại trước khi thực hiện tiếp.'
+                          : _failure!.message,
+                      onRetry: _load,
+                    ),
+                  PostCard(
+                    post: p,
+                    repository: _repo!,
+                    expanded: true,
+                    onComments: reply,
+                    onChanged: (post) {
+                      setState(() => _post = post);
+                      widget.onChanged?.call(post);
+                    },
+                    onUnavailable: () {
+                      setState(() => _post = null);
+                      widget.onUnavailable?.call();
+                      unawaited(_load());
+                    },
+                  ),
+                ],
               ),
-            if (p != null)
-              PostCard(
-                post: p,
-                repository: _repo!,
-                expanded: true,
-                onChanged: (post) {
-                  setState(() => _post = post);
-                  widget.onChanged?.call(post);
-                },
-                onUnavailable: () {
-                  setState(() => _post = null);
-                  widget.onUnavailable?.call();
-                  unawaited(_load());
-                },
-              ),
-          ],
-        ),
-      ),
+            ),
     );
   }
 }

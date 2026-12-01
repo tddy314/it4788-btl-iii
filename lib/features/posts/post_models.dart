@@ -186,13 +186,17 @@ class PostComment {
     this.createdAt,
     this.deleted = false,
     this.replyCount = 0,
+    this.parentId,
+    this.preview,
   });
   final int id, replyCount;
+  final int? parentId;
+  final PostComment? preview;
   final String content;
   final PostAuthor author;
   final DateTime? createdAt;
   final bool deleted;
-  factory PostComment.fromJson(Object? value) {
+  factory PostComment.fromJson(Object? value, {bool includePreview = true}) {
     final json = object(value);
     final hidden =
         json['deleted'] == true ||
@@ -205,6 +209,18 @@ class PostComment {
       createdAt: DateTime.tryParse(textValue(json['created_at'])),
       deleted: hidden,
       replyCount: count(json['reply_count']),
+      parentId: json['parent_comment_id'] == null
+          ? null
+          : identifier(json['parent_comment_id']),
+      preview:
+          includePreview &&
+              json['replies'] is List &&
+              (json['replies'] as List).isNotEmpty
+          ? PostComment.fromJson(
+              (json['replies'] as List).first,
+              includePreview: false,
+            )
+          : null,
     );
   }
 }

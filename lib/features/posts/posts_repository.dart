@@ -92,6 +92,8 @@ class PostsRepository {
     int id, {
     int? after,
     int? parent,
+    String sort = 'newest',
+    int limit = 20,
     CancelToken? cancel,
   }) => api.get(
     'comments',
@@ -99,8 +101,8 @@ class PostsRepository {
     query: {
       'target_type': 'POST',
       'target_id': id,
-      'sort': 'newest',
-      'limit': 20,
+      'sort': sort,
+      'limit': limit,
       'after': ?after,
       'parent_comment_id': ?parent,
     },

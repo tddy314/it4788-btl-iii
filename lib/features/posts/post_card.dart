@@ -5,7 +5,9 @@ import '../../core/errors/app_failure.dart';
 import '../../core/network/connection_monitor.dart';
 import '../../core/widgets/app_network_image.dart';
 import 'media_viewer.dart';
-import 'comments_sheet.dart';
+import 'post_detail_screen.dart';
+import 'comments_screen.dart';
+import 'comment_preview.dart';
 import 'post_models.dart';
 import 'post_author_link.dart';
 import 'posts_repository.dart';
@@ -39,7 +41,7 @@ class _PostCardState extends State<PostCard> {
   bool _busy = false, _reconcile = false;
   bool? _pendingLike;
   int _likeEpoch = 0;
-  PersistentBottomSheetController? _commentsSheet;
+  bool _openingComments = false;
   bool _readingComments = false, _readCommentsAgain = false;
   final _cancel = CancelToken();
   String? _measuredContent;
@@ -143,11 +145,7 @@ class _PostCardState extends State<PostCard> {
   void didUpdateWidget(PostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.post.id != widget.post.id) {
-      final sheet = _commentsSheet;
-      _commentsSheet = null;
-      if (sheet != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => sheet.close());
-      }
+      _openingComments = false;
       ++_likeEpoch;
       _busy = false;
       _reconcile = false;
@@ -158,10 +156,6 @@ class _PostCardState extends State<PostCard> {
 
   @override
   void dispose() {
-    final sheet = _commentsSheet;
-    if (sheet != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => sheet.close());
-    }
     _cancel.cancel();
     super.dispose();
   }
@@ -238,17 +232,29 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _comments() async {
-    if (_commentsSheet != null) return;
+    if (_openingComments) return;
+    _openingComments = true;
     final postId = _post.id;
-    final sheet = _commentsSheet = showPostComments(
-      context,
-      postId: postId,
-      onMutation: () {
-        _refreshCommentCount();
-      },
+    final user = widget.repository.api.session.tokens?.userId;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PostDetailScreen(
+          id: postId,
+          initial: _post,
+          onChanged: (post) {
+            if (!mounted ||
+                _post.id != postId ||
+                widget.repository.api.session.tokens?.userId != user) {
+              return;
+            }
+            setState(() => _post = post);
+            widget.onChanged(post);
+          },
+          onUnavailable: widget.onUnavailable,
+        ),
+      ),
     );
-    await sheet.closed;
-    if (identical(_commentsSheet, sheet)) _commentsSheet = null;
+    _openingComments = false;
     if (!mounted || _post.id != postId) return;
     await _refreshCommentCount();
   }
@@ -548,6 +554,27 @@ class _PostCardState extends State<PostCard> {
                       ),
                     ],
                   ),
+                  if (!widget.expanded && _post.commentCount > 0)
+                    CommentPreview(
+                      key: ValueKey(
+                        'post-preview-${_post.id}-${_post.commentCount}',
+                      ),
+                      postId: _post.id,
+                      onOpen: (comment) async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => CommentsScreen(
+                              postId: _post.id,
+                              parentId: comment.id,
+                              parentComment: comment,
+                              threadedPages: true,
+                              onMutation: _refreshCommentCount,
+                            ),
+                          ),
+                        );
+                        if (mounted) _refreshCommentCount();
+                      },
+                    ),
                 ],
               ),
             ),

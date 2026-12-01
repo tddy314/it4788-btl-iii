@@ -127,88 +127,92 @@ class _AppShellState extends State<AppShell> {
             ),
       ],
     ),
-    bottomNavigationBar: AppGlassSurface(
-      child: LayoutBuilder(
-        builder: (context, constraints) => Stack(
-          children: [
-            AnimatedPositioned(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              left:
-                  _destinations.indexOf(AppTab.values[_selected]) *
-                      constraints.maxWidth /
-                      7 +
-                  5,
-              top: 8,
-              width: constraints.maxWidth / 7 - 10,
-              height: 44,
-              child: IgnorePointer(
-                child: AppGlassSurface(
-                  highlight: true,
-                  child: const SizedBox.expand(),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: AppGlassSurface(
+        child: LayoutBuilder(
+          builder: (context, constraints) => Stack(
+            children: [
+              AnimatedPositioned(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 340),
+                curve: Curves.easeOutCubic,
+                left:
+                    _destinations.indexOf(AppTab.values[_selected]) *
+                        constraints.maxWidth /
+                        7 +
+                    5,
+                top: 8,
+                width: constraints.maxWidth / 7 - 10,
+                height: 44,
+                child: IgnorePointer(
+                  child: AppGlassSurface(
+                    highlight: true,
+                    child: const SizedBox.expand(),
+                  ),
                 ),
               ),
-            ),
-            NavigationBar(
-              backgroundColor: Colors.transparent,
-              height: 60,
-              animationDuration: Duration.zero,
-              selectedIndex: _destinations.indexOf(AppTab.values[_selected]),
-              onDestinationSelected: (index) {
-                final tab = _destinations[index];
-                if (tab == null) {
-                  _compose();
-                  return;
-                }
-                if (tab.index == _selected) return;
-                setState(() {
-                  _selected = tab.index;
-                  _visited.add(tab.index);
-                });
-              },
-              destinations: [
-                for (final tab in _destinations)
-                  if (tab == null)
-                    NavigationDestination(
-                      enabled: !_composing && widget.onComposePost != null,
-                      icon: Container(
-                        width: 42,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(10),
+              NavigationBar(
+                backgroundColor: Colors.transparent,
+                height: 60,
+                animationDuration: Duration.zero,
+                selectedIndex: _destinations.indexOf(AppTab.values[_selected]),
+                onDestinationSelected: (index) {
+                  final tab = _destinations[index];
+                  if (tab == null) {
+                    _compose();
+                    return;
+                  }
+                  if (tab.index == _selected) return;
+                  setState(() {
+                    _selected = tab.index;
+                    _visited.add(tab.index);
+                  });
+                },
+                destinations: [
+                  for (final tab in _destinations)
+                    if (tab == null)
+                      NavigationDestination(
+                        enabled: !_composing && widget.onComposePost != null,
+                        icon: Container(
+                          width: 42,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            size: 29,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
                         ),
-                        child: Icon(
-                          Icons.add_rounded,
-                          size: 29,
+                        label: 'Tạo bài viết',
+                        tooltip: 'Tạo bài viết',
+                      )
+                    else
+                      NavigationDestination(
+                        icon: Icon(
+                          _icons[tab.index],
+                          size: 25,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        selectedIcon: Icon(
+                          _selectedIcons[tab.index],
+                          size: 25,
                           color: Theme.of(context).colorScheme.onSurface,
                         ),
+                        label: _labels[tab.index],
+                        tooltip: _labels[tab.index],
                       ),
-                      label: 'Tạo bài viết',
-                      tooltip: 'Tạo bài viết',
-                    )
-                  else
-                    NavigationDestination(
-                      icon: Icon(
-                        _icons[tab.index],
-                        size: 25,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      selectedIcon: Icon(
-                        _selectedIcons[tab.index],
-                        size: 25,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      label: _labels[tab.index],
-                      tooltip: _labels[tab.index],
-                    ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),

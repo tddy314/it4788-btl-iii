@@ -38,7 +38,7 @@ abstract final class AppTheme {
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      fontFamily: 'Inter',
+      fontFamily: 'Roboto',
     );
     return base.copyWith(
       scaffoldBackgroundColor: surface,
@@ -96,7 +96,7 @@ abstract final class AppTheme {
         centerTitle: true,
         titleSpacing: 16,
         titleTextStyle: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: 'Roboto',
           fontSize: 18,
           fontWeight: FontWeight.w700,
           color: ink,
@@ -139,7 +139,7 @@ abstract final class AppTheme {
           minimumSize: const Size(48, 50),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           textStyle: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: 'Roboto',
             fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
@@ -161,7 +161,7 @@ abstract final class AppTheme {
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 44),
           textStyle: const TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: 'Roboto',
             fontWeight: FontWeight.w600,
           ),
           shape: RoundedRectangleBorder(
@@ -178,13 +178,13 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         labelStyle: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: 'Roboto',
           color: ink,
           fontWeight: FontWeight.w600,
           fontSize: 13,
         ),
         secondaryLabelStyle: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: 'Roboto',
           color: onInk,
           fontWeight: FontWeight.w600,
           fontSize: 13,

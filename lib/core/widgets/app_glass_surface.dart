@@ -16,13 +16,13 @@ class AppGlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final tint = dark ? const Color(0xff24242c) : const Color(0xffe4e4ee);
-    final radius = BorderRadius.circular(highlight ? 18 : 0);
+    final radius = BorderRadius.circular(highlight ? 22 : 30);
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
         filter: ImageFilter.blur(
-          sigmaX: highlight ? 12 : 18,
-          sigmaY: highlight ? 12 : 18,
+          sigmaX: highlight ? 16 : 24,
+          sigmaY: highlight ? 16 : 24,
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -33,12 +33,12 @@ class AppGlassSurface extends StatelessWidget {
               colors: highlight
                   ? [
                       Colors.white.withValues(alpha: dark ? .20 : .85),
-                      tint.withValues(alpha: dark ? .80 : .65),
+                      tint.withValues(alpha: dark ? .58 : .48),
                     ]
                   : [
                       Theme.of(context).colorScheme.surface
-                          .withValues(alpha: .65),
-                      tint.withValues(alpha: .80),
+                          .withValues(alpha: dark ? .44 : .50),
+                      tint.withValues(alpha: dark ? .62 : .58),
                     ],
             ),
             border: Border.all(

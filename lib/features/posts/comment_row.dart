@@ -22,6 +22,7 @@ class CommentRow extends StatelessWidget {
     this.deleteUnknown = false,
     this.onDelete,
     this.showThreadLine = false,
+    this.onOpen,
   });
 
   final PostAuthor author;
@@ -33,6 +34,7 @@ class CommentRow extends StatelessWidget {
   final Key? replyKey;
   final VoidCallback? onReply, onDelete;
   final bool showThreadLine;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -137,13 +139,19 @@ class CommentRow extends StatelessWidget {
                           style: theme.textTheme.bodySmall,
                         ),
                       ),
-                    Text(
-                      deleted ? 'Bình luận không còn hiển thị.' : content,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 15,
-                        height: 1.4,
-                        letterSpacing: 0,
-                        color: deleted ? muted : null,
+                    InkWell(
+                      onTap: deleted ? null : onOpen,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          deleted ? 'Bình luận không còn hiển thị.' : content,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 15,
+                            height: 1.4,
+                            letterSpacing: 0,
+                            color: deleted ? muted : null,
+                          ),
+                        ),
                       ),
                     ),
                     if (status != null)

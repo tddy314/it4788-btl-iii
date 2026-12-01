@@ -278,7 +278,8 @@ void main() {
       find.text('Mình nghĩ nên thêm ví dụ về vòng đời ứng dụng nữa nhé!'),
       findsOneWidget,
     );
-    expect(find.text('Đang trả lời Lê Hoàng Nam'), findsOneWidget);
+    expect(find.text('Phản hồi'), findsWidgets);
+    expect(find.text('Mới nhất'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await snapshot(tester, 'threads-comments');
   });

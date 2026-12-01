@@ -355,7 +355,8 @@ void main() {
       (tester) async {
         final fresh = postJson();
         if (!owner) fresh['author'] = {'user_id': 8, 'full_name': 'Bạn học'};
-        adapter.respond = (request) async => response(200, fresh);
+        adapter.respond = (request) async =>
+            response(200, request.path == 'comments' ? pageJson([]) : fresh);
         await tester.pumpWidget(
           host(
             PostDetailScreen(
@@ -370,12 +371,15 @@ void main() {
           find.text('Xóa bài viết?'),
           owner ? findsOneWidget : findsNothing,
         );
-        expect(adapter.requests, hasLength(1));
-        expect(adapter.requests.single.method, 'GET');
+        expect(
+          adapter.requests.where((r) => r.path == 'posts/10'),
+          hasLength(1),
+        );
+        expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
         if (owner) {
           await tester.tap(find.text('Hủy'));
           await tester.pumpAndSettle();
-          expect(adapter.requests, hasLength(1));
+          expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
         }
       },
     );
@@ -432,7 +436,7 @@ void main() {
   });
 
   testWidgets(
-    'Comments sheet leaves the post scrollable and opens no new route',
+    'Post comments open a detail page containing the post and preserve feed position on Back',
     (tester) async {
       final observer = _RouteObserver();
       final postScroll = ScrollController();
@@ -468,15 +472,13 @@ void main() {
       final rect = tester.getRect(find.byType(CommentsScreen));
       expect(rect.top, greaterThan(0));
       expect(rect.height, lessThan(tester.view.physicalSize.height));
-      expect(observer.pushes, 1);
-      await tester.dragFrom(const Offset(150, 70), const Offset(0, -45));
-      await tester.pumpAndSettle();
-      expect(postScroll.offset, greaterThan(0));
-      expect(find.byType(CommentsScreen), findsOneWidget);
-      await tester.tap(find.byTooltip('Đóng bình luận'));
+      expect(observer.pushes, 2);
+      expect(find.byType(PostDetailScreen), findsOneWidget);
+      expect(postScroll.offset, 0);
+      await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(CommentsScreen), findsNothing);
-      expect(observer.pushes, 1);
+      expect(observer.pushes, 2);
       await tester.pumpWidget(const SizedBox.shrink());
       postScroll.dispose();
     },
@@ -520,14 +522,240 @@ void main() {
   });
 
   testWidgets(
-    'Detail comments fit large font and keyboard; closing and Back preserve the draft',
+    'Post preview reads just one comment and opens its direct thread',
+    (tester) async {
+      adapter.respond = (r) async => response(
+        200,
+        pageJson(
+          r.queryParameters['parent_comment_id'] == null
+              ? [
+                  {
+                    'comment_id': 101,
+                    'content': 'Xem trước một bình luận',
+                    'author': {'user_id': 8, 'full_name': 'Bạn học'},
+                  },
+                ]
+              : [],
+        ),
+      );
+      await tester.pumpWidget(
+        likeCard(post: Post.fromJson({...postJson(), 'comment_count': 3})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Xem trước một bình luận'), findsOneWidget);
+      expect(adapter.requests, hasLength(1));
+      expect(adapter.requests.single.queryParameters['limit'], 1);
+      await tester.tap(find.text('Xem trước một bình luận'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CommentsScreen), findsOneWidget);
+      expect(adapter.requests.last.queryParameters['parent_comment_id'], 101);
+      expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'A changed post comment count reloads its preview instead of retaining deleted content',
+    (tester) async {
+      var version = 0;
+      adapter.respond = (r) async => response(
+        200,
+        pageJson([
+          {
+            'comment_id': version == 0 ? 101 : 102,
+            'content': version == 0
+                ? 'Bình luận đã xóa sau đó'
+                : 'Bình luận còn lại',
+            'author': {'user_id': 8, 'full_name': 'Bạn học'},
+          },
+        ]),
+      );
+      await tester.pumpWidget(
+        likeCard(post: Post.fromJson({...postJson(), 'comment_count': 2})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Bình luận đã xóa sau đó'), findsOneWidget);
+      version = 1;
+      await tester.pumpWidget(
+        likeCard(post: Post.fromJson({...postJson(), 'comment_count': 1})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Bình luận đã xóa sau đó'), findsNothing);
+      expect(find.text('Bình luận còn lại'), findsOneWidget);
+      expect(adapter.requests, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'Deleting the last direct reply changes the page header to zero after confirmation',
+    (tester) async {
+      final parent = PostComment.fromJson({
+        'comment_id': 101,
+        'content': 'Bình luận cha',
+        'reply_count': 1,
+        'author': {'user_id': 8, 'full_name': 'Bạn học'},
+      });
+      adapter.respond = (r) async => response(
+        200,
+        r.method == 'DELETE'
+            ? null
+            : pageJson([
+                {
+                  'comment_id': 102,
+                  'content': 'Phản hồi cuối',
+                  'author': {'user_id': 7, 'full_name': 'Sinh viên'},
+                },
+              ]),
+      );
+      await tester.pumpWidget(
+        host(
+          CommentsScreen(
+            postId: 10,
+            parentId: 101,
+            parentComment: parent,
+            threadedPages: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Xóa bình luận'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xóa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Phản hồi cuối'), findsNothing);
+      expect(find.text('0'), findsOneWidget);
+      expect(adapter.requests.where((r) => r.method == 'DELETE'), hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'Comment pages load only direct replies, preserve drafts and send to the open parent',
+    (tester) async {
+      final parent = {
+        'comment_id': 101,
+        'content': 'Cấp gốc',
+        'author': {'user_id': 8, 'full_name': 'Bạn học'},
+      };
+      final child = {
+        'comment_id': 102,
+        'parent_comment_id': 101,
+        'content': 'Cấp con',
+        'author': {'user_id': 8, 'full_name': 'Bạn học'},
+      };
+      adapter.respond = (r) async {
+        if (r.method == 'POST') {
+          expect(r.data['parent_comment_id'], 102);
+          return response(200, {
+            'comment_id': 103,
+            'content': 'Phản hồi sâu',
+            'author': {'user_id': 7, 'full_name': 'Sinh viên'},
+          });
+        }
+        return response(
+          200,
+          pageJson(
+            r.queryParameters['parent_comment_id'] == 101
+                ? [child]
+                : r.queryParameters['parent_comment_id'] == 102
+                ? []
+                : [parent],
+          ),
+        );
+      };
+      await tester.pumpWidget(
+        host(const CommentsScreen(postId: 10, threadedPages: true)),
+      );
+      await tester.pumpAndSettle();
+      expect(adapter.requests, hasLength(1));
+      await tester.enterText(find.byType(TextField), 'Nháp gốc');
+      await tester.tap(find.byKey(const ValueKey('reply-101')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cấp gốc'), findsOneWidget);
+      expect(find.text('Cấp con'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Nháp con');
+      await tester.tap(find.byKey(const ValueKey('reply-102')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cấp gốc'), findsNothing);
+      expect(find.text('Cấp con'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Phản hồi sâu');
+      await tester.tap(find.byTooltip('Gửi bình luận'));
+      await tester.pumpAndSettle();
+      expect(find.text('Phản hồi sâu'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Nháp con',
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Nháp gốc',
+      );
+      expect(adapter.requests.where((r) => r.method == 'POST'), hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'Changing comment order resets cursor and sends the supported API sort',
+    (tester) async {
+      adapter.respond = (r) async => response(
+        200,
+        pageJson(
+          [
+            {
+              'comment_id': r.queryParameters['sort'] == 'oldest' ? 1 : 9,
+              'content': r.queryParameters['sort'] == 'oldest'
+                  ? 'Bình luận cũ'
+                  : 'Bình luận mới',
+              'author': {'user_id': 8, 'full_name': 'Bạn học'},
+            },
+          ],
+          next: true,
+          after: 9,
+        ),
+      );
+      await tester.pumpWidget(
+        host(const CommentsScreen(postId: 10, threadedPages: true)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mới nhất'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cũ nhất').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Bình luận cũ'), findsOneWidget);
+      expect(find.text('Bình luận mới'), findsNothing);
+      expect(adapter.requests.last.queryParameters['sort'], 'oldest');
+      expect(adapter.requests.last.queryParameters['after'], isNull);
+      expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'Detail comments fit large font and keyboard and restore draft after reopening',
     (tester) async {
       small(tester);
       adapter.respond = (r) async =>
           response(200, r.path == 'comments' ? pageJson([]) : postJson());
       await tester.pumpWidget(
-        host(const PostDetailScreen(id: 10), scale: 1.4, keyboard: 220),
+        host(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PostDetailScreen(id: 10),
+                  ),
+                ),
+                child: const Text('Mở bài'),
+              ),
+            ),
+          ),
+          scale: 1.4,
+          keyboard: 220,
+        ),
       );
+      await tester.tap(find.text('Mở bài'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byTooltip('Bình luận'));
       await tester.tap(find.byTooltip('Bình luận'));
@@ -536,11 +764,10 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Nháp trong cửa sổ');
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip('Đóng bình luận'));
+      await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(PostDetailScreen), findsOneWidget);
-      await tester.ensureVisible(find.byTooltip('Bình luận'));
-      await tester.tap(find.byTooltip('Bình luận'));
+      expect(find.byType(PostDetailScreen), findsNothing);
+      await tester.tap(find.text('Mở bài'));
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -549,7 +776,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(CommentsScreen), findsNothing);
-      expect(find.byType(PostDetailScreen), findsOneWidget);
+      expect(find.byType(PostDetailScreen), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

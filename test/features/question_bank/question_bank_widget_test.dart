@@ -103,7 +103,7 @@ void main() {
     expect(find.text('Ôn tập chương 1'), findsOneWidget);
     expect(find.text('Được chọn 1/3'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Đang duyệt'));
+    await tester.tap(find.text('Đang duyệt'));
     await tester.pumpAndSettle();
     expect(
       h.adapter
@@ -113,7 +113,7 @@ void main() {
       'REVIEWING',
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Tất cả'));
+    await tester.tap(find.text('Tất cả'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ôn tập chương 1'));
     await tester.pumpAndSettle();

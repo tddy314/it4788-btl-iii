@@ -15,8 +15,10 @@ import 'comment_row.dart';
 import 'paged_controller.dart';
 import 'post_models.dart';
 import 'posts_repository.dart';
+import 'comment_preview.dart';
 
-/// Reusable comments/replies UI. Only authors can delete; there is no edit/like.
+/// Reuses draft/write handling for direct-thread pages and the legacy sheet.
+/// Comment reactions are unavailable in the published API target enum.
 class CommentsScreen extends StatefulWidget {
   const CommentsScreen({
     super.key,
@@ -26,6 +28,11 @@ class CommentsScreen extends StatefulWidget {
     this.scrollController,
     this.onClose,
     this.onMutation,
+    this.threadedPages = false,
+    this.parentComment,
+    this.headerBuilder,
+    this.ancestors = const {},
+    this.onRefreshHeader,
   });
   final int postId;
   final int? parentId;
@@ -33,6 +40,11 @@ class CommentsScreen extends StatefulWidget {
   final ScrollController? scrollController;
   final VoidCallback? onClose;
   final VoidCallback? onMutation;
+  final bool threadedPages;
+  final PostComment? parentComment;
+  final Widget Function(VoidCallback reply)? headerBuilder;
+  final Set<int> ancestors;
+  final Future<void> Function()? onRefreshHeader;
   @override
   State<CommentsScreen> createState() => _CommentsScreenState();
 }
@@ -43,6 +55,10 @@ class _CommentsScreenState extends State<CommentsScreen> {
   late DraftStore _drafts;
   late String _user;
   PostComment? _replyTarget;
+  String _sort = 'newest';
+  bool _childOpen = false;
+  int _previewRevision = 0;
+  int? _parentTotal;
   final _inputFocus = FocusNode();
   final _replies = <int, PagedController<PostComment>>{};
   final _confirmedReplies = <int, Map<int, PostComment>>{};
@@ -119,6 +135,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
         widget.postId,
         parent: widget.parentId,
         after: after,
+        sort: _sort,
         cancel: cancel,
       ),
     );
@@ -242,6 +259,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
       setState(() {
         _pendingContent = null;
         if (_replyTarget != null) _adjustReplyCount(parentId!, 1);
+        if (_replyTarget == null && widget.parentComment != null) {
+          _parentTotal = (_parentTotal ?? widget.parentComment!.replyCount) + 1;
+        }
         final confirmedItems = _replyTarget == null
             ? _confirmedComments
             : _confirmedReplies.putIfAbsent(parentId!, () => {});
@@ -279,6 +299,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
 
   Future<void> _refresh() async {
     if (_list!.busy) return;
+    await widget.onRefreshHeader?.call();
+    if (!mounted || !_list!.active) return;
     await _list!.refresh();
     if (!mounted || !_list!.active || _list!.failure != null) return;
     setState(() => _confirmedComments.clear());
@@ -416,6 +438,13 @@ class _CommentsScreenState extends State<CommentsScreen> {
           }
         }
         _confirmedComments.remove(comment.id);
+        if (thread == null && widget.parentComment != null) {
+          _parentTotal =
+              ((_parentTotal ?? widget.parentComment!.replyCount) - 1).clamp(
+                0,
+                1 << 31,
+              );
+        }
         for (final items in _confirmedReplies.values) {
           items.remove(comment.id);
         }
@@ -455,6 +484,52 @@ class _CommentsScreenState extends State<CommentsScreen> {
         : 'Gửi thất bại',
   );
 
+  Future<void> _openComment(PostComment comment) async {
+    if (_childOpen ||
+        _sending ||
+        comment.deleted ||
+        !_list!.active ||
+        comment.id == widget.parentId ||
+        widget.ancestors.contains(comment.id)) {
+      return;
+    }
+    _childOpen = true;
+    await _save();
+    if (!mounted || !_list!.active) {
+      _childOpen = false;
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CommentsScreen(
+          postId: widget.postId,
+          parentId: comment.id,
+          parentComment: comment,
+          ancestors: {
+            ...widget.ancestors,
+            if (widget.parentId != null) widget.parentId!,
+          },
+          threadedPages: true,
+          onMutation: widget.onMutation,
+        ),
+      ),
+    );
+    _childOpen = false;
+    if (mounted && _list!.active) {
+      setState(() => _previewRevision++);
+      await _refresh();
+    }
+  }
+
+  Future<void> _changeSort(String? value) async {
+    if (value == null || value == _sort || _list!.busy || _sending) return;
+    // Refresh replaces the cursor; the controller serializes all GETs.
+    final previous = _sort;
+    setState(() => _sort = value);
+    await _refresh();
+    if (mounted && _list!.failure != null) setState(() => _sort = previous);
+  }
+
   Widget _commentSection(
     PostComment comment, {
     PagedController<PostComment>? thread,
@@ -471,13 +546,29 @@ class _CommentsScreenState extends State<CommentsScreen> {
         showThreadLine: _replies.containsKey(comment.id),
         replyCount: _replyCount(comment),
         replyKey: ValueKey('reply-${comment.id}'),
-        onReply: !_ready || _sending ? null : () => _selectReply(comment),
+        onOpen: widget.threadedPages ? () => _openComment(comment) : null,
+        onReply: !_ready || _sending
+            ? null
+            : () => widget.threadedPages
+                  ? _openComment(comment)
+                  : _selectReply(comment),
         canDelete: !comment.deleted && comment.author.id?.toString() == _user,
         deleting: _deleting.contains(comment.id),
         deleteUnknown: _deleteUnknown.contains(comment.id),
         onDelete: () => _delete(comment, thread: thread),
       ),
+      if (widget.threadedPages && !comment.deleted && comment.replyCount > 0)
+        CommentPreview(
+          key: ValueKey(
+            'preview-${comment.id}-${comment.replyCount}-$_previewRevision',
+          ),
+          postId: widget.postId,
+          parentId: comment.id,
+          initial: comment.preview,
+          onOpen: _openComment,
+        ),
       if (!comment.deleted &&
+          !widget.threadedPages &&
           !ancestors.contains(comment.id) &&
           _replies.containsKey(comment.id))
         Container(
@@ -558,6 +649,56 @@ class _CommentsScreenState extends State<CommentsScreen> {
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         children: [
+                          if (widget.headerBuilder != null)
+                            widget.headerBuilder!(_inputFocus.requestFocus),
+                          if (canShowContent &&
+                              widget.parentComment != null) ...[
+                            CommentRow(
+                              author: widget.parentComment!.author,
+                              content: widget.parentComment!.content,
+                              createdAt: widget.parentComment!.createdAt,
+                              deleted: widget.parentComment!.deleted,
+                              replyCount:
+                                  list.savedAt != null &&
+                                      !list.hasNext &&
+                                      list.items.length < 200
+                                  ? comments.where((c) => !c.deleted).length
+                                  : _parentTotal ??
+                                        widget.parentComment!.replyCount,
+                              onReply: _inputFocus.requestFocus,
+                            ),
+                            const Divider(),
+                          ],
+                          if (widget.threadedPages)
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Phản hồi',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                DropdownButton<String>(
+                                  value: _sort,
+                                  underline: const SizedBox.shrink(),
+                                  onChanged: list.busy || _sending
+                                      ? null
+                                      : _changeSort,
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: 'newest',
+                                      child: Text('Mới nhất'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'oldest',
+                                      child: Text('Cũ nhất'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           if (list.failure != null)
                             AppErrorState(
                               message: list.failure!.message,
@@ -786,6 +927,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
             ),
     );
     if (widget.embedded) {
+      if (widget.threadedPages) return body;
       return ColoredBox(
         color: Theme.of(context).colorScheme.surface,
         child: Column(
