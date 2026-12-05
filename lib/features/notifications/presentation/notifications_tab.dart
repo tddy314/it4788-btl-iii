@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../app/app_scope.dart';
 import '../../../core/widgets/app_states.dart';
 import '../controllers/notification_controller.dart';
+import '../controllers/notification_session.dart';
 import '../data/notification_repository.dart';
 import 'widgets/notification_deep_link_handler.dart';
 import 'widgets/notification_tile.dart';
@@ -23,26 +24,43 @@ class _NotificationsTabState extends State<NotificationsTab> {
   final _scrollController = ScrollController();
   NotificationFilter _selectedFilter = NotificationFilter.all;
   bool _initialized = false;
+  bool _ownsController = false;
+  bool _visible = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    final becameVisible = visible && !_visible;
+    _visible = visible;
+    final sharedSession = NotificationSessionScope.maybeOf(context);
     if (!_initialized) {
       _initialized = true;
       final deps = AppScope.of(context);
       final userId = deps.session.tokens?.userId ?? 'anonymous';
-      final repository = NotificationRepository(
-        api: deps.api,
-        cache: deps.cache,
-        privateStore: deps.drafts,
-      );
-      _controller = NotificationController(
-        repository: repository,
-        userId: userId,
-        isCurrent: () => mounted && deps.session.tokens?.userId == userId,
-      )..initialize();
+      final shared = sharedSession?.controller;
+      if (shared != null) {
+        _controller = shared;
+      } else {
+        _ownsController = true;
+        final repository = NotificationRepository(
+          api: deps.api,
+          cache: deps.cache,
+          privateStore: deps.drafts,
+        );
+        _controller = NotificationController(
+          repository: repository,
+          userId: userId,
+          isCurrent: () => mounted && deps.session.tokens?.userId == userId,
+        )..initialize();
+      }
 
       _scrollController.addListener(_onScroll);
+    }
+    if (becameVisible && sharedSession != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _visible) sharedSession.refresh();
+      });
     }
   }
 
@@ -56,7 +74,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
   @override
   void dispose() {
     _scrollController.dispose();
-    _controller?.dispose();
+    if (_ownsController) _controller?.dispose();
     super.dispose();
   }
 
@@ -64,7 +82,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
   Widget build(BuildContext context) {
     final controller = _controller;
     if (controller == null) {
-      return const AppLoadingState(message: 'Đang mở thông báo…');
+      return const AppLoadingState(message: 'Đang tải…');
     }
 
     return ListenableBuilder(
@@ -167,7 +185,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
 
   Widget _buildBody(BuildContext context, NotificationController controller) {
     if (controller.isLoading && controller.items.isEmpty) {
-      return const AppLoadingState(message: 'Đang tải thông báo…');
+      return const AppLoadingState(message: 'Đang tải…');
     }
 
     if (controller.errorMessage != null && controller.items.isEmpty) {

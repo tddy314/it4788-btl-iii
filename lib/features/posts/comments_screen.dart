@@ -372,7 +372,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
       builder: (c) => AlertDialog(
         title: const Text('Đã kiểm tra bình luận?'),
         content: const Text(
-          'Chỉ gửi lại nếu bình luận trước chưa xuất hiện. Bạn có thể tải thêm các trang để kiểm tra; server có thể xử lý chậm.',
+          'Kiểm tra bình luận đã gửi trước khi thử lại để tránh trùng.',
         ),
         actions: [
           TextButton(
@@ -564,7 +564,6 @@ class _CommentsScreenState extends State<CommentsScreen> {
           ),
           postId: widget.postId,
           parentId: comment.id,
-          initial: comment.preview,
           onOpen: _openComment,
         ),
       if (!comment.deleted &&

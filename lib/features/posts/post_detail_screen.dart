@@ -12,6 +12,7 @@ import 'post_models.dart';
 import 'posts_repository.dart';
 import 'report_post_screen.dart';
 import 'comments_screen.dart';
+import '../lecturer/lecturer_note_editor.dart';
 
 class PostDetailScreen extends StatefulWidget {
   const PostDetailScreen({
@@ -48,6 +49,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         AppScope.of(context).session.tokens?.userId;
     if (owner && action == 'edit' && _post!.type == 'SOCIAL_POST') _edit();
     if (owner && action == 'delete') _delete();
+    if (action == 'lecturer-note') {
+      if (_post!.canEditLecturerNote &&
+          _post!.type == 'QUESTION_APPROVED_NOTIFICATION') {
+        _editLecturerNote();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Bạn không có quyền sửa ghi chú trên bài vinh danh này.',
+            ),
+          ),
+        );
+      }
+    }
     if (!owner && action == 'report') {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -100,6 +115,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (id != null && mounted) await _load();
   }
 
+  Future<void> _editLecturerNote() async {
+    final post = await Navigator.of(context).push<Post>(
+      MaterialPageRoute(builder: (_) => LecturerNoteEditor(postId: widget.id)),
+    );
+    if (!mounted) return;
+    if (post != null) {
+      setState(() => _post = post);
+      widget.onChanged?.call(post);
+    }
+    await _load();
+  }
+
   Future<void> _delete() async {
     if (_deleting) return;
     if (_deleteUncertain) {
@@ -110,9 +137,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Xóa bài viết?'),
-        content: const Text(
-          'Bài viết và media đính kèm sẽ bị xóa khỏi server.',
-        ),
+        content: const Text('Bài viết và ảnh/video đính kèm sẽ bị xóa.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
@@ -166,6 +191,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               onSelected: (action) {
                 if (action == 'edit') _edit();
                 if (action == 'delete') _delete();
+                if (action == 'lecturer-note') _editLecturerNote();
                 if (action == 'report') {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -175,6 +201,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 }
               },
               itemBuilder: (_) => [
+                if (p.type == 'QUESTION_APPROVED_NOTIFICATION' &&
+                    p.canEditLecturerNote)
+                  PopupMenuItem(
+                    value: 'lecturer-note',
+                    child: Text(
+                      p.lecturerNote.isEmpty
+                          ? 'Thêm ghi chú giảng viên'
+                          : 'Sửa ghi chú giảng viên',
+                    ),
+                  ),
                 if (owner && p.type == 'SOCIAL_POST')
                   const PopupMenuItem(
                     value: 'edit',
@@ -202,7 +238,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ? _busy && _failure == null
                 ? const AppLoadingState()
                 : AppErrorState(
-                    message: _failure?.message ?? 'Đang tải bài viết…',
+                    message: _failure?.message ?? 'Đang tải…',
                     onRetry: _load,
                   )
           : CommentsScreen(

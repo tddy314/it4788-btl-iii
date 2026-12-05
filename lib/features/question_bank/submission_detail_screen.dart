@@ -19,12 +19,29 @@ class SubmissionDetailScreen extends StatefulWidget {
   State<SubmissionDetailScreen> createState() => _SubmissionDetailScreenState();
 }
 
-class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
+class _SubmissionDetailScreenState extends State<SubmissionDetailScreen>
+    with WidgetsBindingObserver {
   CachedResourceController<SubmissionDetail>? _controller;
   late QuestionBankRepository _repository;
   final _cancel = CancelToken();
   bool _deleting = false;
   bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        !_deleting &&
+        ModalRoute.of(context)?.isCurrent != false) {
+      _controller?.load();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -48,6 +65,7 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cancel.cancel();
     _controller?.dispose();
     super.dispose();
@@ -126,9 +144,7 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
         cancelToken: _cancel,
       );
       if (!mounted) return;
-      _snack(
-        'Chưa xác nhận được việc xóa và phiên vẫn còn trên máy chủ. Bạn có thể thử xóa lại.',
-      );
+      _snack('Đề xuất chưa được xóa. Bạn có thể thử lại.');
       await _controller!.load();
     } on AppFailure catch (error) {
       if (!mounted) return;
@@ -152,7 +168,7 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         if (_deleting) {
-          _snack('Đang xóa đề xuất, vui lòng đợi.');
+          _snack('Đang xóa…');
         } else {
           Navigator.of(context).pop(_changed);
         }
@@ -167,6 +183,13 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
               fresh && detail.editable && !_deleting && !controller.isLoading;
           return Scaffold(
             appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Quay lại',
+                onPressed: _deleting
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+                icon: const BackButtonIcon(),
+              ),
               title: const Text('Chi tiết đề xuất'),
               actions: [
                 if (detail != null && detail.editable) ...[
@@ -220,11 +243,7 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen> {
           if (controller.isFromCache && failure == null)
             QbNotice(message: savedAtText(controller.savedAt), isError: false),
           if (controller.isFromCache && detail.editable)
-            const QbNotice(
-              message:
-                  'Cần tải dữ liệu mới nhất từ máy chủ trước khi sửa hoặc xóa.',
-              isError: false,
-            ),
+            const QbNotice(message: 'Tải lại để sửa hoặc xóa.', isError: false),
           _Header(detail: detail),
           for (var i = 0; i < detail.questions.length; i++)
             _QuestionCard(index: i, question: detail.questions[i]),
@@ -278,11 +297,6 @@ class _Header extends StatelessWidget {
               ].join(' · '),
               style: text.bodySmall,
             ),
-            if (detail.sessionCode.isNotEmpty)
-              SelectableText(
-                'Mã phiên: ${detail.sessionCode}',
-                style: text.bodySmall,
-              ),
             if (detail.createdAt != null)
               Text(
                 'Gửi lúc ${qbFormatDate(detail.createdAt)}',

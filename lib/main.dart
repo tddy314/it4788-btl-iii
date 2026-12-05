@@ -89,7 +89,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                   _dependencies = _create();
                 }),
               )
-            : const AppLoadingState(message: 'Đang mở ứng dụng…'),
+            : const AppLoadingState(message: 'Đang tải…'),
       );
     },
   );

@@ -294,8 +294,7 @@ class ComposerController extends ChangeNotifier {
         await mediaService.removeLocal(file, userId);
       }
     } catch (_) {
-      message =
-          'Bài đã lưu trên server nhưng không dọn được bản nháp trên máy.';
+      message = 'Đã lưu bài viết. Chưa xóa được nháp.';
     }
   }
 

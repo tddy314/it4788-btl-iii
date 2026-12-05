@@ -109,9 +109,7 @@ class ProposalComposerController extends ChangeNotifier {
     }
     if (draft.pending != null) {
       messageIsError = true;
-      message =
-          'Lần gửi trước chưa được xác nhận. Khi bấm gửi, ứng dụng sẽ kiểm tra '
-          'kết quả trên máy chủ trước để tránh tạo trùng.';
+      message = 'Chưa rõ kết quả lần gửi trước. Nháp vẫn được giữ.';
     }
     ready = true;
     _notify();
@@ -176,11 +174,16 @@ class ProposalComposerController extends ChangeNotifier {
   }
 
   void addQuestion() {
+    if (draft.questions.length >= QuestionValidation.maxQuestions) return;
     draft.questions.add(QuestionDraft());
     changed(rebuild: true);
   }
 
   Future<void> removeQuestion(QuestionDraft question) async {
+    if (draft.questions.length <= QuestionValidation.minQuestions ||
+        !draft.questions.contains(question)) {
+      return;
+    }
     draft.questions.remove(question);
     changed(rebuild: true);
     for (final image in question.images) {
@@ -253,13 +256,13 @@ class ProposalComposerController extends ChangeNotifier {
     }
     busy = true;
     message = null;
-    progress = 'Đang lưu bản nháp…';
+    progress = 'Đang lưu…';
     _cancel = CancelToken();
     _notify();
     try {
       await saveDraft();
       if (draft.pending != null) {
-        progress = 'Đang kiểm tra lần gửi trước…';
+        progress = 'Đang kiểm tra…';
         _notify();
         try {
           final existing = await _verifyPending();
@@ -270,7 +273,7 @@ class ProposalComposerController extends ChangeNotifier {
         }
       }
       if (!await _uploadImages()) return null;
-      progress = isEdit ? 'Đang lưu thay đổi…' : 'Đang gửi đề xuất…';
+      progress = isEdit ? 'Đang lưu…' : 'Đang gửi…';
       draft.pending = PendingVerification(
         attemptedAt: DateTime.now().toUtc(),
         kind: isEdit ? 'update' : 'propose',
@@ -336,10 +339,7 @@ class ProposalComposerController extends ChangeNotifier {
     if (isUncertainWrite(error)) {
       // Giữ cờ pending: lần sau phải kiểm tra trước khi gửi lại.
       await saveDraft();
-      _setMessage(
-        'Chưa xác nhận được kết quả từ máy chủ. Bản nháp vẫn được giữ; '
-        'khi gửi lại ứng dụng sẽ kiểm tra trước để tránh tạo trùng.',
-      );
+      _setMessage('Chưa rõ kết quả. Nháp vẫn được giữ.');
       return;
     }
     // Server đã từ chối rõ ràng hoặc request chưa rời máy: không có gì được tạo.
@@ -366,8 +366,7 @@ class ProposalComposerController extends ChangeNotifier {
         'Không có kết nối mạng. Bản nháp đã được lưu, hãy gửi lại khi có mạng.',
       FailureKind.notFound when isEdit =>
         'Phiên đề xuất không còn tồn tại. Nội dung bạn nhập vẫn được giữ.',
-      FailureKind.notFound =>
-        'Ảnh đính kèm đã hết hạn trên máy chủ. Hãy bấm gửi lại để tải lại ảnh.',
+      FailureKind.notFound => 'Ảnh đã hết hạn. Hãy gửi lại để tải lại ảnh.',
       _ => error.message,
     };
     _setMessage(text);

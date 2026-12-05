@@ -171,7 +171,7 @@ class _PostComposerScreenState extends State<PostComposerScreen>
       builder: (context) => AlertDialog(
         title: const Text('Gửi lại bài viết?'),
         content: const Text(
-          'Chỉ tiếp tục nếu bạn đã kiểm tra bài của mình và xác nhận thao tác trước chưa được lưu. Gửi lại có thể tạo bài trùng nếu server xử lý chậm.',
+          'Kiểm tra bài đã đăng trước khi gửi lại để tránh trùng.',
         ),
         actions: [
           TextButton(
@@ -201,9 +201,7 @@ class _PostComposerScreenState extends State<PostComposerScreen>
   Widget build(BuildContext context) {
     final c = _controller;
     if (c == null || !c.ready) {
-      return const Scaffold(
-        body: AppLoadingState(message: 'Đang mở bản nháp…'),
-      );
+      return const Scaffold(body: AppLoadingState(message: 'Đang tải…'));
     }
     final locked = c.busy || c.uncertain || _picking;
     return PopScope(
@@ -327,7 +325,7 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                 if (c.progress != null)
                   LinearProgressIndicator(value: c.progress),
                 const SizedBox(height: 8),
-                const Text('Đang xử lý, vui lòng chờ…'),
+                const Text('Đang xử lý…'),
               ],
               const SizedBox(height: 16),
               if (c.uncertain) ...[

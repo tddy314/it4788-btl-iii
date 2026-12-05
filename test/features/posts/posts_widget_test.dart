@@ -586,6 +586,52 @@ void main() {
   );
 
   testWidgets(
+    'Reply preview uses newest API result rather than unordered bundled replies',
+    (tester) async {
+      adapter.respond = (r) async => response(
+        200,
+        pageJson(
+          r.queryParameters['parent_comment_id'] == 101
+              ? [
+                  {
+                    'comment_id': 103,
+                    'content': 'Phản hồi mới nhất',
+                    'author': {'user_id': 8, 'full_name': 'Bạn học'},
+                  },
+                ]
+              : [
+                  {
+                    'comment_id': 101,
+                    'content': 'Bình luận cha',
+                    'reply_count': 2,
+                    'author': {'user_id': 8, 'full_name': 'Bạn học'},
+                    'replies': [
+                      {
+                        'comment_id': 102,
+                        'content': 'Phản hồi cũ gửi kèm',
+                        'author': {'user_id': 8, 'full_name': 'Bạn học'},
+                      },
+                    ],
+                  },
+                ],
+        ),
+      );
+      await tester.pumpWidget(
+        host(const CommentsScreen(postId: 10, threadedPages: true)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Phản hồi mới nhất'), findsOneWidget);
+      expect(find.text('Phản hồi cũ gửi kèm'), findsNothing);
+      final previewRequest = adapter.requests.singleWhere(
+        (r) => r.queryParameters['parent_comment_id'] == 101,
+      );
+      expect(previewRequest.queryParameters['sort'], 'newest');
+      expect(previewRequest.queryParameters['limit'], 1);
+      expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
+    },
+  );
+
+  testWidgets(
     'Deleting the last direct reply changes the page header to zero after confirmation',
     (tester) async {
       final parent = PostComment.fromJson({

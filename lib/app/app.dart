@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/widgets/connection_banner.dart';
@@ -19,6 +20,8 @@ class SqbApp extends StatefulWidget {
     this.protectedRoutes = const {},
     this.navigatorKey,
     this.onComposePost,
+    this.hasUnreadNotifications,
+    this.hasUnreadMessages,
   }) : startingChild = null;
   const SqbApp.starting({super.key, required Widget child})
     : startingChild = child,
@@ -27,6 +30,8 @@ class SqbApp extends StatefulWidget {
       tabBuilders = const {},
       protectedRoutes = const {},
       onComposePost = null,
+      hasUnreadNotifications = null,
+      hasUnreadMessages = null,
       navigatorKey = null;
   final GlobalKey<NavigatorState>? navigatorKey;
   final AppDependencies? dependencies;
@@ -35,6 +40,8 @@ class SqbApp extends StatefulWidget {
   final Map<AppTab, WidgetBuilder> tabBuilders;
   final Map<String, WidgetBuilder> protectedRoutes;
   final Future<void> Function(BuildContext)? onComposePost;
+  final ValueListenable<bool>? hasUnreadNotifications;
+  final ValueListenable<bool>? hasUnreadMessages;
   @override
   State<SqbApp> createState() => _SqbAppState();
 }
@@ -87,6 +94,8 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
             tabBuilders: widget.tabBuilders,
             protectedRoutes: widget.protectedRoutes,
             onComposePost: widget.onComposePost,
+            hasUnreadNotifications: widget.hasUnreadNotifications,
+            hasUnreadMessages: widget.hasUnreadMessages,
           );
           // Đổi tài khoản/logout phải bỏ toàn bộ navigation stack của user cũ.
           return _material(

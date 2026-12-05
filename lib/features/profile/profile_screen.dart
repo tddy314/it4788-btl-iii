@@ -18,6 +18,8 @@ import 'profile_content_screen.dart';
 import 'profile_controller.dart';
 import 'profile_models.dart';
 import 'profile_repository.dart';
+import '../lecturer/academic_workspace.dart';
+import '../question_bank/my_classes_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -208,7 +210,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Card(
                             child: Column(
                               children: [
-                                for (final sessions in [false, true])
+                                if (_controller.own &&
+                                    profile.text('role') == 'STUDENT')
+                                  ListTile(
+                                    leading: const Icon(Icons.school_outlined),
+                                    title: const Text('Lớp học của tôi'),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => MyClassesScreen(
+                                          changes: widget.changes,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_controller.own &&
+                                    profile.text('role') == 'LECTURER')
+                                  ListTile(
+                                    leading: const Icon(Icons.school_outlined),
+                                    title: const Text('Không gian giảng viên'),
+                                    subtitle: const Text(
+                                      'Duyệt câu hỏi, tạo đề và lớp phụ trách',
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (workspaceContext) => Scaffold(
+                                          appBar: AppBar(
+                                            leading: IconButton(
+                                              tooltip: 'Quay lại',
+                                              icon: const BackButtonIcon(),
+                                              onPressed: () =>
+                                                  Navigator.of(workspaceContext)
+                                                      .pop(),
+                                            ),
+                                            title: const Text(
+                                              'Không gian giảng viên',
+                                            ),
+                                          ),
+                                          body: const SafeArea(
+                                            child: AcademicWorkspace(),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                for (final sessions in [
+                                  false,
+                                  if (profile.text('role') != 'LECTURER') true,
+                                ])
                                   ListTile(
                                     leading: Icon(
                                       sessions

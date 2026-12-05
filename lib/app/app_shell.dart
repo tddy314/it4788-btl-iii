@@ -1,6 +1,7 @@
 import '../core/widgets/app_glass_surface.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../core/widgets/app_states.dart';
 
@@ -8,9 +9,17 @@ enum AppTab { feed, questionBank, friends, notifications, profile, messages }
 
 /// Chỉ khung điều hướng. Các feature cung cấp nội dung qua builders.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, this.builders = const {}, this.onComposePost});
+  const AppShell({
+    super.key,
+    this.builders = const {},
+    this.onComposePost,
+    this.hasUnreadNotifications,
+    this.hasUnreadMessages,
+  });
   final Map<AppTab, WidgetBuilder> builders;
   final Future<void> Function(BuildContext)? onComposePost;
+  final ValueListenable<bool>? hasUnreadNotifications;
+  final ValueListenable<bool>? hasUnreadMessages;
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -84,6 +93,41 @@ class _AppShellState extends State<AppShell> {
     Icons.person_rounded,
     Icons.chat_bubble_rounded,
   ];
+
+  Widget _navigationIcon(AppTab tab, {required bool selected}) {
+    final icon = Icon(
+      (selected ? _selectedIcons : _icons)[tab.index],
+      size: 25,
+      color: selected
+          ? Theme.of(context).colorScheme.onSurface
+          : Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final unread = switch (tab) {
+      AppTab.notifications => widget.hasUnreadNotifications,
+      AppTab.messages => widget.hasUnreadMessages,
+      _ => null,
+    };
+    if (unread == null) return icon;
+    return ValueListenableBuilder<bool>(
+      valueListenable: unread,
+      child: icon,
+      builder: (context, hasUnread, child) => Semantics(
+        label: hasUnread
+            ? (tab == AppTab.messages
+                  ? 'Có tin nhắn chưa đọc'
+                  : 'Có thông báo chưa đọc')
+            : null,
+        child: Badge(
+          isLabelVisible: hasUnread,
+          backgroundColor: const Color(0xFFEF3340),
+          smallSize: 7,
+          offset: const Offset(2, -2),
+          child: child!,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     extendBody: true,
@@ -196,16 +240,8 @@ class _AppShellState extends State<AppShell> {
                       )
                     else
                       NavigationDestination(
-                        icon: Icon(
-                          _icons[tab.index],
-                          size: 25,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        selectedIcon: Icon(
-                          _selectedIcons[tab.index],
-                          size: 25,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
+                        icon: _navigationIcon(tab, selected: false),
+                        selectedIcon: _navigationIcon(tab, selected: true),
                         label: _labels[tab.index],
                         tooltip: _labels[tab.index],
                       ),

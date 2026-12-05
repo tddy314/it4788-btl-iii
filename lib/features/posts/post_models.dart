@@ -111,9 +111,11 @@ class Post {
     this.updatedAt,
     this.subject = '',
     this.lecturerNote = '',
+    this.canEditLecturerNote = false,
   });
   final int id, reactCount, commentCount;
   final String content, type, visibility, subject, lecturerNote;
+  final bool canEditLecturerNote;
   final String? reaction;
   final PostAuthor author;
   final List<PostMedia> media;
@@ -139,6 +141,7 @@ class Post {
       updatedAt: DateTime.tryParse(textValue(json['updated_at'])),
       subject: textValue(json['subject_name']),
       lecturerNote: textValue(json['lecturer_note']),
+      canEditLecturerNote: json['can_edit_lecturer_note'] == true,
     );
   }
   Map<String, dynamic> toJson() => {
@@ -155,6 +158,7 @@ class Post {
     'updated_at': updatedAt?.toIso8601String(),
     'subject_name': subject,
     'lecturer_note': lecturerNote,
+    'can_edit_lecturer_note': canEditLecturerNote,
   };
   Post withReaction(Reaction result) => Post.fromJson({
     ...toJson(),

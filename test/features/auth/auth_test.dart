@@ -199,7 +199,7 @@ void main() {
       connection.change(ConnectionStatus.offline);
       await auth.logout();
       expect(session.hasSession, isFalse);
-      expect(auth.message, contains('Chưa xác nhận'));
+      expect(auth.message, 'Đã đăng xuất trên thiết bị này.');
       expect(adapter.requests.length, 1);
     },
   );

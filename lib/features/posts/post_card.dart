@@ -11,6 +11,7 @@ import 'comment_preview.dart';
 import 'post_models.dart';
 import 'post_author_link.dart';
 import 'posts_repository.dart';
+import 'post_comment_icon.dart';
 
 class PostCard extends StatefulWidget {
   const PostCard({
@@ -36,6 +37,7 @@ class PostCard extends StatefulWidget {
 }
 
 class _PostCardState extends State<PostCard> {
+  static const _likedColor = Color(0xFFEF3340);
   late Post _post = widget.post;
   late bool _expanded = widget.expanded;
   bool _busy = false, _reconcile = false;
@@ -216,7 +218,7 @@ class _PostCardState extends State<PostCard> {
         SnackBar(
           content: Text(
             _reconcile
-                ? 'Chưa rõ kết quả. Bấm “Kiểm tra lượt thích” để lấy trạng thái từ server.'
+                ? 'Chưa rõ kết quả. Bấm “Kiểm tra lượt thích”.'
                 : error.message,
           ),
         ),
@@ -389,6 +391,17 @@ class _PostCardState extends State<PostCard> {
                                   child: Text('Xem chi tiết bài viết'),
                                 ),
                                 if (widget.onAction != null) ...[
+                                  if (_post.type ==
+                                          'QUESTION_APPROVED_NOTIFICATION' &&
+                                      _post.canEditLecturerNote)
+                                    PopupMenuItem(
+                                      value: 'lecturer-note',
+                                      child: Text(
+                                        _post.lecturerNote.isEmpty
+                                            ? 'Thêm ghi chú giảng viên'
+                                            : 'Sửa ghi chú giảng viên',
+                                      ),
+                                    ),
                                   if (owner && _post.type == 'SOCIAL_POST')
                                     const PopupMenuItem(
                                       value: 'edit',
@@ -515,10 +528,10 @@ class _PostCardState extends State<PostCard> {
                             padding: EdgeInsets.zero,
                             minimumSize: const Size(48, 44),
                             foregroundColor: liked
-                                ? theme.colorScheme.primary
+                                ? _likedColor
                                 : theme.colorScheme.onSurface,
                             disabledForegroundColor: liked
-                                ? theme.colorScheme.primary
+                                ? _likedColor
                                 : theme.colorScheme.onSurface,
                           ),
                           icon: Icon(
@@ -542,10 +555,7 @@ class _PostCardState extends State<PostCard> {
                             minimumSize: const Size(48, 44),
                             foregroundColor: theme.colorScheme.onSurface,
                           ),
-                          icon: const Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 20,
-                          ),
+                          icon: const PostCommentIcon(),
                           label: Text(
                             '${_post.commentCount}',
                             style: theme.textTheme.bodySmall,

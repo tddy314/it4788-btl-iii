@@ -233,9 +233,7 @@ class QuestionBankRepository {
       _ => null,
     };
     if (message == null && failure.kind == FailureKind.timeout && write) {
-      message =
-          'Chưa xác nhận được kết quả từ máy chủ. Ứng dụng không tự gửi lại; '
-          'hãy kiểm tra trước khi thử lại.';
+      message = 'Chưa rõ kết quả. Hãy kiểm tra trước khi thử lại.';
     }
     if (message == null) return failure;
     return AppFailure(

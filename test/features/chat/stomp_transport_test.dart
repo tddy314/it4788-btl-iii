@@ -35,6 +35,21 @@ class Socket extends Fake implements WebSocket {
 }
 
 void main() {
+  testWidgets(
+    'Disposal cancels the deadline even when socket opening never completes',
+    (tester) async {
+      final client = SqbStompClient(
+        url: 'wss://test.invalid/ws',
+        tokenProvider: () async => 'test',
+        connector: (_) => Completer<WebSocket>().future,
+      );
+      unawaited(client.connect());
+      await tester.pump();
+      client.dispose();
+      await tester.pump();
+      expect(client.state, StompConnectionState.disconnected);
+    },
+  );
   test('A slow SockJS open never receives a premature raw CONNECT', () async {
     final socket = Socket();
     final client = SqbStompClient(
@@ -77,6 +92,16 @@ void main() {
     );
     await Future<void>.delayed(Duration.zero);
     expect(received, 1);
+    socket.incoming.add(
+      'a${jsonEncode(['MESSAGE\ndestination:/queue/messages-user123\nsubscription:sub-0\n\n{"type":"NEW_MESSAGE"}\x00'])}',
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(received, 2);
+    socket.incoming.add(
+      'a${jsonEncode(['MESSAGE\ndestination:/user/queue/messages\nsubscription:unknown\n\n{}\x00'])}',
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(received, 2);
     client.unsubscribe('/user/queue/messages');
     expect(socket.sent.last, contains('UNSUBSCRIBE'));
     client.dispose();
@@ -105,22 +130,22 @@ void main() {
       client.dispose();
     },
   );
-  test(
-    'A socket completing after disposal is closed, not subscribed',
-    () async {
-      final socket = Socket(), late = Completer<WebSocket>();
-      final client = SqbStompClient(
-        url: 'wss://test.invalid/raw',
-        tokenProvider: () async => 'test',
-        connector: (_) => late.future,
-      );
-      final opening = client.connect();
-      await Future<void>.delayed(Duration.zero);
-      client.dispose();
-      late.complete(socket);
-      await opening;
-      expect(socket.closed, isTrue);
-      expect(socket.sent, isEmpty);
-    },
-  );
+  test('A socket completing after disposal is closed, not subscribed', () async {
+    final socket = Socket(), late = Completer<WebSocket>();
+    final client = SqbStompClient(
+      url: 'wss://test.invalid/raw',
+      tokenProvider: () async => 'test',
+      connector: (_) => late.future,
+    );
+    final opening = client.connect();
+    await Future<void>.delayed(Duration.zero);
+    client.dispose();
+    late.complete(socket);
+    await opening;
+    // Cancellation now finishes immediately; allow the late socket's separate
+    // completion callback to close it without waiting for the network timeout.
+    await Future<void>.delayed(Duration.zero);
+    expect(socket.closed, isTrue);
+    expect(socket.sent, isEmpty);
+  });
 }

@@ -334,7 +334,7 @@ class _NewChatSheetState extends State<NewChatSheet> {
             ),
             Expanded(
               child: isLoading
-                  ? const AppLoadingState(message: 'Đang tải danh sách…')
+                  ? const AppLoadingState(message: 'Đang tải…')
                   : items.isEmpty
                   ? AppEmptyState(
                       icon: Icons.people_outline,

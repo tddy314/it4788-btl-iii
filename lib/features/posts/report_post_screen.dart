@@ -165,7 +165,7 @@ class _ReportPostScreenState extends State<ReportPostScreen> {
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Text(
-              'Chưa rõ server đã nhận báo cáo hay chưa. Bản nháp được giữ; không gửi lặp vì API hiện không hỗ trợ kiểm tra báo cáo đã gửi.',
+              'Chưa rõ kết quả. Nháp được giữ. Vui lòng không gửi lại báo cáo.',
             ),
           ),
         const SizedBox(height: 16),

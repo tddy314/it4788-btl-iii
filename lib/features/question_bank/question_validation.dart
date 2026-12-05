@@ -7,6 +7,8 @@ import 'proposal_draft.dart';
 /// 2 đáp án và ít nhất 1 đáp án đúng cho câu trắc nghiệm.
 abstract final class QuestionValidation {
   static const minQuestions = 3;
+  // Giới hạn mỗi lần gửi do nhóm chốt, không phải maxItems của Swagger.
+  static const maxQuestions = 5;
   static const minOptions = 2;
   static const maxOptions = 8;
   static const maxImagesPerQuestion = 4;
@@ -46,6 +48,9 @@ abstract final class QuestionValidation {
     if (draft.questions.length < minQuestions) {
       errors['questions'] =
           'Mỗi lần đề xuất cần tối thiểu $minQuestions câu hỏi.';
+    } else if (draft.questions.length > maxQuestions) {
+      errors['questions'] =
+          'Mỗi lần đề xuất chỉ được gửi tối đa $maxQuestions câu hỏi.';
     }
     for (var i = 0; i < draft.questions.length; i++) {
       final q = draft.questions[i];

@@ -124,7 +124,7 @@ class _PostVideoState extends State<PostVideo> with WidgetsBindingObserver {
     final c = _controller;
     if (_error != null) return AppErrorState(message: _error!, onRetry: _load);
     if (c == null || !c.value.isInitialized) {
-      return const AppLoadingState(message: 'Đang tải video…');
+      return const AppLoadingState(message: 'Đang tải…');
     }
     return Center(
       child: SingleChildScrollView(

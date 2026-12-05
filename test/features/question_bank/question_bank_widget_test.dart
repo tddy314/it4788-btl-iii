@@ -6,6 +6,8 @@ import 'package:it4788_btl/features/auth/auth_application.dart';
 import 'package:it4788_btl/features/question_bank/practice_screen.dart';
 import 'package:it4788_btl/features/question_bank/proposal_composer_screen.dart';
 import 'package:it4788_btl/features/question_bank/submission_detail_screen.dart';
+import 'package:it4788_btl/features/question_bank/question_bank_cache.dart';
+import 'package:it4788_btl/features/question_bank/course_class_picker.dart';
 
 import 'qb_fakes.dart';
 
@@ -17,6 +19,13 @@ Future<QbHarness> pumpApp(
   FlutterSecureStorage.setMockInitialValues({});
   final h = QbHarness();
   await h.signIn();
+  h.adapter.json('GET', 'users/me', {'user_id': 7, 'role': 'STUDENT'});
+  // Restored session fixture includes the role previously read from the server,
+  // allowing offline startup without guessing which academic UI to expose.
+  await QuestionBankCache(
+    drafts: h.drafts,
+    legacy: h.cache,
+  ).write(userId: '7', resource: 'academic-role', data: {'role': 'STUDENT'});
   h.adapter.json('GET', 'sessions/my-submissions', page([]));
   h.adapter.json('GET', 'sessions/practice-catalog', page([]));
   h.adapter.json('GET', 'subjects', [
@@ -204,13 +213,7 @@ void main() {
     );
     await tester.tap(find.text('Đề xuất câu hỏi'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) =>
-            w is DropdownButtonFormField<int> &&
-            w.decoration.labelText == 'Lớp học phần *',
-      ),
-    );
+    await tester.tap(find.byType(CourseClassPicker));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Lớp 1717100').last);
     await tester.pumpAndSettle();

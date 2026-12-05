@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/app_network_image.dart';
 import 'post_author_link.dart';
 import 'post_models.dart';
+import 'post_comment_icon.dart';
 
 /// A flat conversation row; no extra reactions or actions beyond the API.
 class CommentRow extends StatelessWidget {
@@ -178,10 +179,7 @@ class CommentRow extends StatelessWidget {
                                       fontSize: 12,
                                     ),
                               ),
-                              icon: const Icon(
-                                Icons.chat_bubble_outline_rounded,
-                                size: 18,
-                              ),
+                              icon: const PostCommentIcon(size: 20),
                               label: Text('$replyCount'),
                             ),
                           ),

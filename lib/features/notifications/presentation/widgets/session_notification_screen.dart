@@ -115,7 +115,7 @@ class _SessionNotificationScreenState extends State<SessionNotificationScreen> {
                     : 'Không mở được bộ câu hỏi. Vui lòng thử lại.',
                 onRetry: () => setState(() => _target = _resolve()),
               )
-            : const AppLoadingState(message: 'Đang mở bộ câu hỏi…'),
+            : const AppLoadingState(message: 'Đang tải…'),
       );
     },
   );

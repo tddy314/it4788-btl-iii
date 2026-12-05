@@ -22,15 +22,19 @@ class ChatDetailController extends ChangeNotifier {
     required this.conversationId,
     required this.partnerName,
     this.partnerAvatarUrl,
+    this.readMarker,
     bool Function()? isCurrent,
     this.ackTimeout = const Duration(seconds: 15),
+    this.sendRefreshDelay = const Duration(milliseconds: 250),
   }) : _isCurrent = isCurrent ?? (() => true);
   final ChatRepository repository;
   final DraftStore draftStore;
   final String userId, currentUserName, conversationId, partnerName;
   final String? partnerAvatarUrl;
+  final Future<String?> Function()? readMarker;
   final bool Function() _isCurrent;
   final Duration ackTimeout;
+  final Duration sendRefreshDelay;
   List<ChatMessage> _messages = [];
   bool _isLoading = false, _isLoadingEarlier = false, _isPartnerTyping = false;
   bool _disposed = false,
@@ -46,12 +50,15 @@ class ChatDetailController extends ChangeNotifier {
   final _deleting = <String>{};
   final _pendingDeletes = <String, MessageDeleteScope>{};
   final _removed = <String>{};
+  BigInt? _partnerReadThrough, _pendingRead, _sentRead;
+  bool _readVisible = true;
   int _deleteEpoch = 0;
   int? _historyEpoch;
   final _freshHistoryIds = <String>{};
   bool get isDeleting => _deleting.isNotEmpty;
   final _uploadCancel = CancelToken();
-  Timer? _typingTimer, _typingDebounce;
+  Timer? _typingTimer, _typingDebounce, _sentHistoryTimer;
+  bool _sentHistoryQueued = false;
   StreamSubscription<StompConnectionState>? _socketStates;
   Future<void> _draftWrites = Future.value();
   bool _draftDurable = true;
@@ -61,6 +68,16 @@ class ChatDetailController extends ChangeNotifier {
       _active && _ready && !_accessDenied && _outbox.length < 10;
   bool get accessDenied => _accessDenied;
   List<ChatMessage> get messages => List.unmodifiable(_messages);
+  // Keep uncorrelated attempts durable, but show their state once outside history.
+  List<ChatMessage> get visibleMessages => List.unmodifiable(
+    _messages.where(
+      (m) => m.messageId.isNotEmpty || m.status == MessageStatus.failed,
+    ),
+  );
+  bool get hasUnconfirmedSends =>
+      _outbox.any((m) => m.status == MessageStatus.unconfirmed);
+  bool get hasSendingMessages =>
+      _outbox.any((m) => m.status == MessageStatus.sending);
   bool get isLoading => _isLoading;
   bool get isLoadingEarlier => _isLoadingEarlier;
   bool get isPartnerTyping => _isPartnerTyping;
@@ -113,6 +130,18 @@ class ChatDetailController extends ChangeNotifier {
         userId: userId,
         conversationId: conversationId,
       );
+      try {
+        final marker = readMarker != null
+            ? await readMarker!()
+            : (await draftStore.read(
+                userId: userId,
+                name: 'chat.read-marker.v1/$conversationId',
+              ))?['message_id']?.toString();
+        if (!_active) return;
+        if (marker != null) _rememberPartnerRead(marker);
+      } catch (_) {
+        /* Receipt cache cannot block history. */
+      }
       if (!_active) return;
       final byId = <String, ChatMessage>{};
       for (final m in [...?cached, ...outbox]) {
@@ -121,6 +150,19 @@ class ChatDetailController extends ChangeNotifier {
       }
       _messages = byId.values.toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      for (final m in _messages) {
+        if (m.isMine(userId) && m.isRead) _rememberPartnerRead(m.messageId);
+      }
+      _messages = _messages.map((m) {
+        final id = BigInt.tryParse(m.messageId);
+        return m.isMine(userId) &&
+                id != null &&
+                _partnerReadThrough != null &&
+                id <= _partnerReadThrough!
+            ? m.copyWith(isRead: true)
+            : m;
+      }).toList();
+      _boundMessages();
     } catch (_) {
       if (_active) {
         _errorMessage =
@@ -141,6 +183,7 @@ class ChatDetailController extends ChangeNotifier {
     _socketStates = stomp.stateStream.listen((state) {
       if (!_active) return;
       if (state == StompConnectionState.disconnected) {
+        _sentRead = null;
         for (final m in _outbox.where(
           (m) => m.status == MessageStatus.sending,
         )) {
@@ -151,18 +194,23 @@ class ChatDetailController extends ChangeNotifier {
             'Kết nối trò chuyện đã ngắt. Hãy tải lại để kết nối.';
         unawaited(_persist());
         _notify();
+      } else if (state == StompConnectionState.connected) {
+        _flushRead();
       }
     });
   }
 
   Future<void> reconnect() async {
-    if (!_active || _reconnecting) return;
+    if (!_active) return;
+    _readVisible = true;
+    if (_reconnecting) return;
     _reconnecting = true;
     try {
       // This GET also lets ApiClient refresh an expired access token safely.
       await fetchFirstPage(showLoading: _messages.isEmpty);
-      if (!_active || _accessDenied) return;
+      if (!_active || !_readVisible || _accessDenied) return;
       await repository.stomp?.connect();
+      _flushRead();
       if (_active && repository.stomp?.isConnected == false) {
         _errorMessage =
             repository.stomp?.lastError ??
@@ -178,6 +226,13 @@ class ChatDetailController extends ChangeNotifier {
     // Multiple callbacks can arrive after an account switch or screen closure.
     if (!_active) return;
     final event = ChatEvent.parse(payload);
+    if ([
+      ChatEventType.message,
+      ChatEventType.read,
+      ChatEventType.revoked,
+    ].contains(event.type)) {
+      ChatChanges.inboxChanged(userId);
+    }
     if (event.conversationId != conversationId) return;
     final data = event.data;
     switch (event.type) {
@@ -214,7 +269,8 @@ class ChatDetailController extends ChangeNotifier {
                 ?.toString();
         if (reader == null || reader == userId) return;
         final lastRead = BigInt.tryParse(data['message_id']?.toString() ?? '');
-        if (lastRead == null) return;
+        if (lastRead == null || lastRead <= BigInt.zero) return;
+        _rememberPartnerRead(lastRead.toString());
         _messages = _messages.map((m) {
           final id = BigInt.tryParse(m.messageId);
           return m.isMine(userId) && id != null && id <= lastRead
@@ -240,6 +296,10 @@ class ChatDetailController extends ChangeNotifier {
 
   void pause() {
     if (!_active) return;
+    _readVisible = false;
+    _sentHistoryTimer?.cancel();
+    _sentHistoryTimer = null;
+    _sentHistoryQueued = false;
     _isPartnerTyping = false;
     if (repository.stomp?.isConnected == true) {
       try {
@@ -249,7 +309,17 @@ class ChatDetailController extends ChangeNotifier {
         );
       } catch (_) {}
     }
+    _sentRead = null;
     repository.stomp?.disconnect();
+  }
+
+  void _rememberPartnerRead(String id) {
+    final value = BigInt.tryParse(id);
+    if (value != null &&
+        value > BigInt.zero &&
+        (_partnerReadThrough == null || value > _partnerReadThrough!)) {
+      _partnerReadThrough = value;
+    }
   }
 
   void _mergeMessage(ChatMessage message) {
@@ -261,26 +331,74 @@ class ChatDetailController extends ChangeNotifier {
     }
     if (_removed.contains(message.messageId)) return;
     // Never merge confirmed messages by text/time; identical messages are valid.
-    final index = _messages.indexWhere(
-      (m) =>
-          m.messageId.isNotEmpty && m.messageId == message.messageId ||
-          m.messageId.isEmpty &&
-              message.clientMsgId.isNotEmpty &&
-              m.clientMsgId == message.clientMsgId,
-    );
-    if (index < 0) {
-      _messages.insert(0, message);
-    } else {
-      _acks.remove(_messages[index].clientMsgId)?.cancel();
-      _messages[index] = message.copyWith(status: MessageStatus.sent);
+    final matches = _messages
+        .where(
+          (m) =>
+              m.messageId.isNotEmpty && m.messageId == message.messageId ||
+              m.messageId.isEmpty &&
+                  message.clientMsgId.isNotEmpty &&
+                  m.clientMsgId == message.clientMsgId,
+        )
+        .toList();
+    for (final old in matches) {
+      _acks.remove(old.clientMsgId)?.cancel();
     }
+    _messages.removeWhere(matches.contains);
+    if (message.isMine(userId) && message.isRead) {
+      _rememberPartnerRead(message.messageId);
+    }
+    final id = BigInt.tryParse(message.messageId);
+    final seen =
+        message.isRead ||
+        message.isMine(userId) &&
+            id != null &&
+            _partnerReadThrough != null &&
+            id <= _partnerReadThrough!;
+    _messages.insert(
+      0,
+      message.copyWith(status: MessageStatus.sent, isRead: seen),
+    );
   }
 
   void _read(String id) {
-    if (!_active || repository.stomp?.isConnected != true) return;
+    final value = BigInt.tryParse(id);
+    if (value == null || value <= BigInt.zero) return;
+    if (_pendingRead == null || value > _pendingRead!) _pendingRead = value;
+    _flushRead();
+  }
+
+  void _flushRead() {
+    if (!_active || !_readVisible || repository.stomp?.isConnected != true) {
+      return;
+    }
+    final id = _pendingRead;
+    if (id == null || (_sentRead != null && id <= _sentRead!)) return;
     try {
-      repository.sendReadStatus(conversationId: conversationId, messageId: id);
+      repository.sendReadStatus(
+        conversationId: conversationId,
+        messageId: id.toString(),
+      );
+      _sentRead = id;
     } catch (_) {}
+  }
+
+  // The private queue need not echo a SEND back to this device. Read the
+  // authoritative history after handing off, without resending the mutation
+  // or correlating local attempts by their content/time.
+  void _scheduleSentHistory() {
+    if (!_active || !_readVisible || _accessDenied) return;
+    _sentHistoryQueued = true;
+    _sentHistoryTimer?.cancel();
+    _sentHistoryTimer = Timer(sendRefreshDelay, () {
+      _sentHistoryTimer = null;
+      if (!_active || !_readVisible || _accessDenied) {
+        _sentHistoryQueued = false;
+        return;
+      }
+      if (_isLoading) return; // The running GET drains this request in finally.
+      _sentHistoryQueued = false;
+      unawaited(fetchFirstPage(showLoading: false));
+    });
   }
 
   Future<void> fetchFirstPage({bool showLoading = true}) async {
@@ -312,12 +430,24 @@ class ChatDetailController extends ChangeNotifier {
       for (final m in response.messages.reversed) {
         _mergeMessage(m);
       }
-      _messages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _boundMessages();
       _observeDeletionState(response, deleteEpoch, first: true);
       _after = response.after;
       _hasNext = response.hasNext;
       _errorMessage = null;
       _accessDenied = false;
+      // History marks the local reader on REST, but the peer also needs the
+      // documented STOMP read receipt once our subscription is connected.
+      final incomingIds = response.messages
+          .where((m) => !m.isMine(userId) && !m.revoked)
+          .map((m) => BigInt.tryParse(m.messageId))
+          .whereType<BigInt>();
+      BigInt? newestIncoming;
+      for (final id in incomingIds) {
+        if (newestIncoming == null || id > newestIncoming) newestIncoming = id;
+      }
+      if (newestIncoming != null) _read(newestIncoming.toString());
+      ChatChanges.inboxChanged(userId);
       await _persist();
     } on AppFailure catch (e) {
       if (!_active || generation != _generation) return;
@@ -346,6 +476,9 @@ class ChatDetailController extends ChangeNotifier {
       if (_active && generation == _generation) {
         _isLoading = false;
         _notify();
+        if (_sentHistoryQueued && _sentHistoryTimer == null) {
+          _scheduleSentHistory();
+        }
       }
     }
   }
@@ -574,6 +707,7 @@ class ChatDetailController extends ChangeNotifier {
         clientMsgId: message.clientMsgId,
         mediaUrls: message.mediaUrls,
       );
+      _scheduleSentHistory();
       // A synchronous test/broadcast may already have confirmed this message.
       if (_outbox.any((m) => m.clientMsgId == message.clientMsgId)) {
         _setStatus(message.clientMsgId, MessageStatus.sending);
@@ -582,7 +716,8 @@ class ChatDetailController extends ChangeNotifier {
           _acks.remove(message.clientMsgId);
           if (!_active) return;
           _setStatus(message.clientMsgId, MessageStatus.unconfirmed);
-          _errorMessage = 'Chưa nhận được xác nhận gửi tin. Hãy tải lại lịch sử để kiểm tra; app không tự gửi lại.';
+          // One bounded follow-up read also covers a delayed server commit.
+          _scheduleSentHistory();
           unawaited(_persist());
         });
       }
@@ -594,9 +729,7 @@ class ChatDetailController extends ChangeNotifier {
             : MessageStatus.failed,
       );
       if (_active) {
-        _errorMessage = handedOff || uploadStarted
-            ? 'Chưa xác định được kết quả. Hãy tải lại để kiểm tra trước khi gửi lại.'
-            : 'Chưa gửi được tin nhắn. Hãy kiểm tra kết nối.';
+        _errorMessage = handedOff || uploadStarted ? null : 'Chưa gửi được';
       }
     } finally {
       _sending.remove(message.clientMsgId);
@@ -755,6 +888,7 @@ class ChatDetailController extends ChangeNotifier {
     _uploadCancel.cancel();
     _typingTimer?.cancel();
     _typingDebounce?.cancel();
+    _sentHistoryTimer?.cancel();
     for (final timer in _acks.values) {
       timer.cancel();
     }

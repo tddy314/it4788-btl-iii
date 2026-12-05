@@ -109,6 +109,7 @@ class ConversationsController extends ChangeNotifier {
       _after = page.after;
       _cursor = page.nextCursor;
       _hasNext = page.hasNext;
+      ChatChanges.inboxChanged(userId);
       try {
         await repository.saveCachedConversations(userId, page);
       } catch (_) {

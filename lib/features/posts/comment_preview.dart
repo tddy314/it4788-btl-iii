@@ -14,12 +14,10 @@ class CommentPreview extends StatefulWidget {
     super.key,
     required this.postId,
     this.parentId,
-    this.initial,
     required this.onOpen,
   });
   final int postId;
   final int? parentId;
-  final PostComment? initial;
   final ValueChanged<PostComment> onOpen;
 
   @override
@@ -41,12 +39,13 @@ class _CommentPreviewState extends State<CommentPreview> {
       fetch: (_, cancel) => repository.comments(
         widget.postId,
         parent: widget.parentId,
+        sort: 'newest',
         limit: 1,
         cancel: cancel,
       ),
     )..addListener(_changed);
-    // Use the bundled child when available, without another request.
-    if (widget.initial == null) unawaited(_list!.start());
+    // Bundled replies have no documented ordering or completeness guarantee.
+    unawaited(_list!.start());
   }
 
   void _changed() {
@@ -67,8 +66,7 @@ class _CommentPreviewState extends State<CommentPreview> {
         (list.failure != null && accessRevoked(list.failure!))) {
       return const SizedBox.shrink();
     }
-    final comment =
-        widget.initial ?? (list.items.isEmpty ? null : list.items.first);
+    final comment = list.items.isEmpty ? null : list.items.first;
     if (comment == null || comment.deleted) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(left: 24),

@@ -5,6 +5,7 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/widgets/app_network_image.dart';
 import '../../../core/widgets/app_states.dart';
 import '../controllers/conversations_controller.dart';
+import '../controllers/chat_inbox_session.dart';
 import '../data/chat_repository.dart';
 import '../models/conversation_item.dart';
 import 'widgets/new_chat_sheet.dart';
@@ -39,6 +40,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         cache: deps.cache,
         mediaUploadService: deps.mediaUpload,
         privateStore: deps.drafts,
+        stompClient: ChatInboxScope.maybeOf(context)?.socketLease(),
         wsUrl: Uri.parse(deps.config.normalizedBaseUrl)
             .resolve('ws')
             .replace(scheme: 'wss')
@@ -138,9 +140,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final controller = _controller;
     if (controller == null) {
       return const Scaffold(
-        body: SafeArea(
-          child: AppLoadingState(message: 'Đang mở danh sách đoạn chat…'),
-        ),
+        body: SafeArea(child: AppLoadingState(message: 'Đang tải…')),
       );
     }
 
@@ -170,11 +170,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Đoạn chat'),
+            title: const Text('Tin nhắn'),
             actions: [
               IconButton(
                 tooltip: 'Cuộc trò chuyện mới',
-                icon: const Icon(Icons.edit_note_rounded),
+                icon: const Icon(Icons.edit_square),
                 onPressed: () => _openNewChatSheet(context),
               ),
             ],
@@ -214,7 +214,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
               ),
 
-              if (filteredFriends.isNotEmpty)
+              if (query.isNotEmpty && filteredFriends.isNotEmpty)
                 _buildFriendsStrip(context, filteredFriends),
 
               // Danh sách hội thoại
@@ -302,7 +302,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     required bool hasFriends,
   }) {
     if (controller.isLoading && items.isEmpty) {
-      return const AppLoadingState(message: 'Đang tải các cuộc trò chuyện…');
+      return const AppLoadingState(message: 'Đang tải…');
     }
 
     if (controller.errorMessage != null && items.isEmpty) {
@@ -358,7 +358,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Chọn bạn bè phía trên hoặc bấm nút tạo mới ở góc trên để bắt đầu trò chuyện.',
+                'Bấm nút tạo mới để bắt đầu trò chuyện.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -382,7 +382,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: items.length + (controller.hasNext ? 1 : 0),
-        separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+        separatorBuilder: (_, _) => const SizedBox(height: 4),
         itemBuilder: (context, index) {
           if (index == items.length) {
             return Padding(
@@ -407,10 +407,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           final hasUnread = item.unreadCount > 0;
 
           return ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 5,
+            ),
             leading: AppAvatar(
               imageUrl: item.displayAvatarUrl,
               name: item.displayName,
-              size: 48,
+              size: 54,
             ),
             title: Text(
               item.displayName,
@@ -430,21 +434,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               ),
             ),
             trailing: hasUnread
-                ? Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      item.unreadCount.toString(),
-                      style: TextStyle(
-                        color: theme.colorScheme.onPrimary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                ? Semantics(
+                    label: 'Có tin nhắn chưa đọc',
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        shape: BoxShape.circle,
                       ),
                     ),
                   )
