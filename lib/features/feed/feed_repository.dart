@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../core/network/api_client.dart';
 import '../../core/errors/app_failure.dart';
 import '../posts/post_models.dart';
+import '../search/post_search.dart';
 
 class FeedItem {
   const FeedItem({
@@ -24,6 +25,18 @@ class FeedItem {
       FeedItem._decode(value, saved: true);
   factory FeedItem.fromEvent(Object? value) =>
       FeedItem._decode(value, saved: false);
+  factory FeedItem.fromSearch(Object? value) {
+    final preview = PostSearchResult.fromJson(value);
+    return FeedItem(
+      id: preview.id,
+      targetId: preview.id,
+      targetType: 'POST',
+      action: 'CREATED_POST',
+      actor: preview.author,
+      title: '',
+      createdAt: preview.createdAt,
+    );
+  }
   factory FeedItem._decode(Object? value, {required bool saved}) {
     final json = object(value);
     final content = json['content'] is Map<String, dynamic>
@@ -73,6 +86,39 @@ class FeedRepository {
   FeedRepository(this.api, {this.onPostUnavailable});
   final ApiClient api;
   final void Function(int id)? onPostUnavailable;
+
+  /// PDF: friends' activity first (time-ordered), then other users' posts.
+  /// A negative cursor is the search offset of the second source.
+  Future<CursorPage<FeedItem>> home(int? after, CancelToken cancel) async {
+    if (after != null && after < 0) return _negate(community(-after, cancel));
+    final page = await fetch(after, cancel);
+    if (page.hasNext) return page;
+    final next = await _negate(community(null, cancel));
+    return CursorPage([...page.items, ...next.items], next.after, next.hasNext);
+  }
+
+  Future<CursorPage<FeedItem>> _negate(
+    Future<CursorPage<FeedItem>> request,
+  ) async {
+    final page = await request;
+    final after = page.after;
+    // Offset 0 (or none) cannot be told apart from the activity source.
+    if (page.hasNext && (after == null || after <= 0)) {
+      throw AppFailure.invalidData;
+    }
+    return CursorPage(page.items, after == null ? null : -after, page.hasNext);
+  }
+
+  Future<CursorPage<FeedItem>> community(int? after, CancelToken cancel) async {
+    final page = await api.get(
+      'search',
+      query: {'type': 'POST', 'limit': 20, 'after': ?after},
+      cancelToken: cancel,
+      decode: (v) => CursorPage.fromJson(v, FeedItem.fromSearch),
+    );
+    return _resolve(page, cancel);
+  }
+
   Future<CursorPage<FeedItem>> fetch(int? after, CancelToken cancel) async {
     final page = await api.get(
       'activity-feeds',
@@ -80,6 +126,13 @@ class FeedRepository {
       cancelToken: cancel,
       decode: (v) => CursorPage.fromJson(v, FeedItem.fromEvent),
     );
+    return _resolve(page, cancel);
+  }
+
+  Future<CursorPage<FeedItem>> _resolve(
+    CursorPage<FeedItem> page,
+    CancelToken cancel,
+  ) async {
     final items = <FeedItem>[];
     // A CREATED_POST event survives deletion on the live server. Validate its
     // target before displaying or caching it, even if its snapshot looks full.
@@ -96,6 +149,7 @@ class FeedRepository {
               decode: Post.fromJson,
               cancelToken: cancel,
             );
+            if (post.id != item.targetId) throw AppFailure.invalidData;
             return item.withPost(post);
           } on AppFailure catch (error) {
             if (error.kind == FailureKind.forbidden ||

@@ -3,15 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
-import '../../core/widgets/app_network_image.dart';
 import '../../core/widgets/app_states.dart';
+import '../posts/post_card.dart';
+import '../posts/post_detail_screen.dart';
+import '../posts/post_models.dart';
+import '../posts/posts_repository.dart';
 import '../relationships/social_repository.dart';
 import '../relationships/social_state.dart';
 import '../relationships/social_widgets.dart';
 import 'profile_models.dart';
 import 'profile_repository.dart';
 
-/// Read-only summaries. Detail routes belong to posts/question_bank features.
 class ProfileContentScreen extends StatefulWidget {
   const ProfileContentScreen({
     super.key,
@@ -29,11 +31,13 @@ class ProfileContentScreen extends StatefulWidget {
 class _ProfileContentScreenState extends State<ProfileContentScreen> {
   SocialRepository? _social;
   late SocialListController<ProfileContent> _list;
+  late PostsRepository _posts;
   int _revision = 0;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_social != null) return;
+    _posts = PostsRepository(AppScope.of(context).api);
     final social = _social = SocialRepository(
       api: AppScope.of(context).api,
       lease: widget.changes.lease(),
@@ -51,6 +55,20 @@ class _ProfileContentScreenState extends State<ProfileContentScreen> {
     _revision = widget.changes.revision;
     widget.changes.addListener(_changed);
     unawaited(_list.load());
+  }
+
+  void _updatePost(Post post) {
+    if (!mounted || !_list.active) return;
+    final index = _list.items.indexWhere((item) => item.post?.id == post.id);
+    if (index >= 0) {
+      setState(() => _list.items[index] = ProfileContent.fromPost(post));
+    }
+  }
+
+  void _removePost(int id) {
+    if (mounted && _list.active) {
+      setState(() => _list.items.removeWhere((item) => item.post?.id == id));
+    }
   }
 
   void _changed() {
@@ -103,46 +121,59 @@ class _ProfileContentScreenState extends State<ProfileContentScreen> {
                 if (_list.items.isEmpty)
                   const AppEmptyState(title: 'Chưa có nội dung'),
                 for (final item in _list.items)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.title,
-                            style: Theme.of(context).textTheme.titleMedium,
+                  if (item.post case final post?)
+                    PostCard(
+                      key: ValueKey(post.id),
+                      post: post,
+                      repository: _posts,
+                      onChanged: _updatePost,
+                      onUnavailable: () => _removePost(post.id),
+                      onOpen: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PostDetailScreen(
+                            id: post.id,
+                            onChanged: _updatePost,
+                            onUnavailable: () => _removePost(post.id),
                           ),
-                          if (item.subtitle != null) Text(item.subtitle!),
-                          if (item.status != null)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(item.status!),
-                            ),
-                          if (item.createdAt != null)
+                        ),
+                      ),
+                    )
+                  else
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              MaterialLocalizations.of(context)
-                                  .formatMediumDate(item.createdAt!.toLocal()),
+                              item.title,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                          if (item.content.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(item.content),
-                            ),
-                          if (item.image != null)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: AppNetworkImage(
-                                url: item.image,
-                                height: 200,
-                                width: double.infinity,
+                            if (item.subtitle != null) Text(item.subtitle!),
+                            if (item.status != null)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(item.status!),
                               ),
-                            ),
-                          if (item.video) const Text('Video đính kèm'),
-                        ],
+                            if (item.createdAt != null)
+                              Text(
+                                MaterialLocalizations.of(
+                                  context,
+                                ).formatMediumDate(item.createdAt!.toLocal()),
+                              ),
+                            if (item.content.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(item.content),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                 if (_list.hasNext)
                   OutlinedButton(
                     onPressed: _list.loading
