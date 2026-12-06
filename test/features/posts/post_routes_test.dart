@@ -16,6 +16,7 @@ import 'package:it4788_btl/features/notifications/models/notification_item.dart'
 import 'package:it4788_btl/features/notifications/presentation/widgets/notification_deep_link_handler.dart';
 import 'package:it4788_btl/features/posts/post_detail_screen.dart';
 import 'package:it4788_btl/features/posts/post_routes.dart';
+import 'package:it4788_btl/features/profile/profile_content_screen.dart';
 import 'package:it4788_btl/features/question_bank/question_bank_tab.dart';
 
 import '../../support/fakes.dart';
@@ -147,7 +148,7 @@ void main() {
                 'author': {'user_id': 8, 'full_name': 'Bạn học'},
               }
             : pageJson(
-                blocked
+                blocked || options.path == 'search'
                     ? []
                     : [
                         {
@@ -185,6 +186,49 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('Another profile shows interactive posts and opens full detail', (
+    tester,
+  ) async {
+    final otherPost = {
+      ...postJson(),
+      'author': {'user_id': 8, 'full_name': 'Bạn học'},
+      'comment_count': 4,
+      'my_reaction': 'LIKE',
+    };
+    adapter.respond = (r) async => response(200, switch (r.path) {
+      'users/8/relationship-stats' => {
+        'user_id': 8,
+        'counts': {},
+        'relationship_with_me': {'blocked': false},
+      },
+      'users/8/posts' => pageJson([otherPost]),
+      'posts/10' => otherPost,
+      _ => pageJson([]),
+    });
+    await mount(tester);
+    final context = tester.element(find.byType(FeedScreen));
+    final changes = SocialScope.maybeOf(context)!;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileContentScreen(
+          userId: '8',
+          changes: changes,
+          sessions: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Đã thích'), findsOneWidget);
+    expect(find.text('4 bình luận'), findsOneWidget);
+    expect(find.text('Bình luận'), findsOneWidget);
+    await tester.tap(find.byTooltip('Chi tiết bài viết'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PostDetailScreen), findsOneWidget);
+    expect(find.text('Xin chào 👋'), findsOneWidget);
+    expect(adapter.requests.last.path, 'posts/10');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Post deep link cannot bypass login', (tester) async {
     await mount(tester, signedIn: false);

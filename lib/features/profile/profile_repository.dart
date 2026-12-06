@@ -1,4 +1,5 @@
 import '../../core/errors/app_failure.dart';
+import '../posts/post_models.dart';
 import '../relationships/social_models.dart';
 import '../relationships/social_repository.dart';
 import 'profile_models.dart';
@@ -64,7 +65,9 @@ class ProfileRepository {
       'users/$id/${sessions ? 'sessions' : 'posts'}',
       (data) => SocialPage.decode(
         data,
-        sessions ? ProfileContent.session : ProfileContent.post,
+        sessions
+            ? ProfileContent.session
+            : (v) => ProfileContent.fromPost(Post.fromJson(v)),
         itemsKey: sessions ? 'contents' : 'items',
       ),
       query: {'limit': 10, 'after': ?after},

@@ -1,6 +1,36 @@
 # Mục 2 — Bảng tin và bài viết
 
-Cập nhật 14/11/2026. Đã nối phần 2 vào tab Bảng tin sau đăng nhập. Phần kiểm chứng trên thiết bị nằm ở cuối tài liệu.
+Cập nhật 07/12/2026. Đã nối phần 2 vào tab Bảng tin sau đăng nhập. Phần kiểm chứng trên thiết bị nằm ở cuối tài liệu.
+
+## Sửa theo phản ánh của nhóm ngày 07/12/2026
+
+Nhóm báo ba lỗi: bảng tin chỉ hiện sự kiện hệ thống, huy hiệu và một vài bài; phải tìm kiếm mới thấy bài của người khác; bài trong hồ sơ người khác không hiện đầy đủ, thiếu lượt thích và bình luận.
+
+| Lỗi | Nguyên nhân | Cách sửa |
+| --- | --- | --- |
+| Bảng tin thiếu bài | Bảng tin chỉ gọi `GET activity-feeds`. Swagger mô tả nguồn này là hoạt động theo bạn bè và người đang theo dõi. Tài khoản ít bạn bè nên chủ yếu thấy sự kiện duyệt đề, huy hiệu và vinh danh. | `FeedRepository.home` làm theo PDF (mục bảng tin trong file mô tả): hiện hoạt động bạn bè trước, theo thứ tự server trả về. Khi `activity-feeds` hết trang, bảng tin nối tiếp bài của người dùng khác lấy từ `GET search?type=POST` **không có `query`**. Cursor âm là offset của nguồn thứ hai. Mỗi bài cộng đồng được tải lại qua `GET posts/{id}`; bài trả 403/404 bị bỏ. Hai nguồn có thể trả cùng một bài, nên controller khử trùng theo `post-<id>` và `feed-<id>`, vì ID hoạt động có thể trùng ID bài. |
+| Hồ sơ người khác thiếu tương tác | `ProfileContentScreen` (phần 4) dựng thẻ tóm tắt riêng: tối đa một ảnh, không có lượt thích, bình luận hay đường vào chi tiết. | `GET users/{id}/posts` đã trả đủ `PostResponseDto`, nên hồ sơ đọc thẳng thành `Post` và dùng `PostCard` chung. Thẻ có "Xem thêm", media, Thích/Bình luận, nút mở chi tiết và cập nhật thẻ khi quay lại. Danh sách phiên đề xuất giữ nguyên model tóm tắt. Đây là điểm nối với phần 4; thành viên 4 cần review. |
+| "Tim", chia sẻ | Bài chỉ dùng reaction `LIKE` (Thích/Đã thích). Hợp đồng API hiện tại không có endpoint chia sẻ lại bài. | Không thêm nút chia sẻ hay reaction khác ngoài PDF/Swagger. |
+
+Giới hạn còn lại:
+
+- Server sắp kết quả `search` không có từ khóa theo chỉ mục tìm kiếm, không theo thời gian. PDF cho phép phần "người dùng khác" hiện ngẫu nhiên. Phần hoạt động bạn bè vẫn theo thứ tự của server, và bài mới của mình nằm trong phần này.
+- Bảng tin vẫn giữ giới hạn 200 mục trong RAM và 40 mục trong cache. Khi đủ 200 mục, app báo "Đã tải 200 mục. Kéo xuống để làm mới." để tránh phình bộ nhớ.
+- Nếu một lần lấy chi tiết bài trong trang bị lỗi mạng, cả trang báo lỗi và giữ nội dung đang có. App không lưu một trang thiếu bài.
+- Người dùng nâng cấp vẫn đọc cache cũ `feed/home-v1`; định dạng bản lưu không đổi.
+
+Kiểm chứng tự động: `flutter analyze --no-pub` không có lỗi, `flutter test --no-pub` đạt 232/232. Test mới bao phủ thứ tự hai nguồn, cursor âm, khử trùng bài và trường hợp ID hoạt động trùng ID bài. Test hồ sơ người khác kiểm tra "Đã thích", số bình luận và mở đúng chi tiết.
+
+Kiểm thử trên backend thật bằng tài khoản người dùng, APK release x86_64, Android 16 emulator:
+
+- Người dùng tự nhập mật khẩu trên máy ảo; AI không gõ mật khẩu. Ảnh chụp và log nằm ngoài repo.
+- Đăng bài PUBLIC có một ảnh PNG 94 KB qua bộ chọn ảnh. Bài mới hiện ở đầu bảng tin. Thích → "Đã thích", 1 lượt. Gửi bình luận → hiện ngay, số bình luận 1.
+- Cuộn hết bảng tin: khoảng 72 mục, gồm hoạt động bạn bè rồi khoảng 35 bài của sinh viên khác, cuối có "Bạn đã xem hết bảng tin.". Không cần tìm kiếm mới thấy bài.
+- Mở hồ sơ một sinh viên khác qua Bạn bè → Tìm bạn bè → Bài viết. Thẻ bài có lượt thích, bình luận, nút Thích/Bình luận và "Xem thêm". Trang chi tiết hiện toàn văn. Menu chỉ có "Báo cáo bài viết"; không có Sửa/Xóa.
+- Ngắt mạng: bật chế độ máy bay, tắt Wi-Fi và dữ liệu di động (`Active default network: none`), force-stop rồi mở lại app. App giữ phiên, hiện banner offline, "Đang xem bản lưu lúc …" kèm nút Thử lại. Bài và ảnh vẫn xem được. Bấm Thích khi offline chỉ báo lỗi mạng, không đổi trạng thái giả.
+- Bật lại mạng và bấm Thử lại thì tải mới thành công, hết nhãn bản lưu. Bỏ thích còn 0 lượt. Sửa nội dung thì giữ nguyên ảnh. Xóa bình luận còn "Chưa có bình luận". Xóa bài thì bài biến mất khỏi bảng tin và "Bài của tôi" trống. Không còn dữ liệu thử.
+- Logcat: 0 dòng `E/flutter` hoặc `FATAL EXCEPTION`.
+- PDF hiện hành chỉ cho đăng ảnh tĩnh, nên lượt này không upload video. Chưa thử trên điện thoại thật.
 
 ## Phạm vi và nguồn
 

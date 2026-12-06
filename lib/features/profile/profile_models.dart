@@ -1,4 +1,5 @@
 import '../../core/errors/app_failure.dart';
+import '../posts/post_models.dart';
 import '../relationships/social_models.dart';
 
 abstract final class ProfileRoutes {
@@ -113,8 +114,7 @@ class ProfileContent {
     required this.content,
     this.subtitle,
     this.status,
-    this.image,
-    this.video = false,
+    this.post,
     this.createdAt,
   });
   final String id;
@@ -122,34 +122,15 @@ class ProfileContent {
   final String content;
   final String? subtitle;
   final String? status;
-  final String? image;
-  final bool video;
+  final Post? post;
   final DateTime? createdAt;
 
-  factory ProfileContent.post(Object? value) {
-    final json = socialJson(value);
-    String? image;
-    var video = false;
-    final media = json['media_urls'];
-    if (media is List) {
-      for (final value in media) {
-        if (value is! Map<String, dynamic>) continue;
-        if (value['type'] == 'IMAGE') image ??= socialText(value['url']);
-        if (value['type'] == 'VIDEO') {
-          video = true;
-          image ??= socialText(value['thumbnail_url']);
-        }
-      }
-    }
-    return ProfileContent(
-      id: socialId(json['post_id']),
-      title: 'Bài viết',
-      content: socialText(json['content']) ?? '',
-      image: image,
-      video: video,
-      createdAt: DateTime.tryParse(socialText(json['created_at']) ?? ''),
-    );
-  }
+  factory ProfileContent.fromPost(Post post) => ProfileContent(
+    id: post.id.toString(),
+    title: '',
+    content: '',
+    post: post,
+  );
 
   factory ProfileContent.session(Object? value) {
     final json = socialJson(value);

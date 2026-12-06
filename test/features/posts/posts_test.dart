@@ -241,6 +241,112 @@ void main() {
       expect(removed, [30, 20]);
     },
   );
+  test(
+    'Community feed follows server cursor and shows only accessible full posts',
+    () async {
+      adapter.respond = (r) async {
+        if (r.path == 'search') {
+          expect(r.queryParameters, {'type': 'POST', 'limit': 20, 'after': 20});
+          return response(
+            200,
+            pageJson(
+              [
+                for (final id in [9, 10])
+                  {
+                    'type': 'POST',
+                    'post': {'post_id': id, 'content': 'preview'},
+                  },
+              ],
+              after: 40,
+              next: true,
+            ),
+          );
+        }
+        if (r.path == 'posts/9') return response(403, null);
+        return response(200, {...postJson(), 'my_reaction': 'LIKE'});
+      };
+      final removed = <int>[];
+      final page = await FeedRepository(
+        api,
+        onPostUnavailable: removed.add,
+      ).community(20, CancelToken());
+      expect(page.after, 40);
+      expect(page.hasNext, isTrue);
+      expect(page.items.single.post!.content, 'Xin chào 👋');
+      expect(page.items.single.post!.liked, isTrue);
+      expect(removed, [9]);
+    },
+  );
+  test(
+    'Home feed shows friends activity first, then community posts once',
+    () async {
+      Map<String, dynamic> hit(int id) => {
+        'type': 'POST',
+        'post': {'post_id': id},
+      };
+      adapter.respond = (r) async {
+        final after = r.queryParameters['after'];
+        if (r.path == 'activity-feeds') {
+          return response(200, switch (after) {
+            null => pageJson(
+              [
+                {
+                  'feed_id': 10,
+                  'target_type': 'SESSION',
+                  'target_id': 4,
+                  'action_type': 'SESSION_RESOLVED_APPROVED',
+                  'actor': {'user_id': 8},
+                },
+              ],
+              after: 10,
+              next: true,
+            ),
+            _ => pageJson([
+              {
+                'feed_id': 5,
+                'target_type': 'POST',
+                'target_id': 10,
+                'action_type': 'CREATED_POST',
+                'actor': {'user_id': 8},
+              },
+            ]),
+          });
+        }
+        if (r.path == 'search') {
+          return response(
+            200,
+            after == null
+                ? pageJson([hit(10), hit(5)], after: 20, next: true)
+                : pageJson([hit(11)]),
+          );
+        }
+        final id = int.parse(r.path.split('/').last);
+        return response(200, postJson(id));
+      };
+      final controller = PagedController<FeedItem>(
+        session: session,
+        fetch: FeedRepository(api).home,
+        id: (e) =>
+            e.targetType == 'POST' ? 'post-${e.targetId}' : 'feed-${e.id}',
+      );
+      addTearDown(controller.dispose);
+      await controller.start();
+      expect(controller.items.single.targetType, 'SESSION');
+      await controller.more();
+      // Post 10 came from both sources; feed ID 5 is not post 5.
+      expect(controller.items.map((e) => e.post?.id), [null, 10, 5]);
+      expect(controller.after, -20);
+      await controller.more();
+      expect(controller.items.map((e) => e.post?.id), [null, 10, 5, 11]);
+      expect(controller.hasNext, isFalse);
+      expect(
+        adapter.requests
+            .where((r) => r.path == 'search')
+            .map((r) => r.queryParameters['after']),
+        [null, 20],
+      );
+    },
+  );
   test('Post feed with untyped content resolves visibility from detail before caching', () async {
     adapter.respond = (r) async => response(
       200,

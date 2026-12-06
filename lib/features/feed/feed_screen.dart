@@ -65,8 +65,10 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     _posts = PostsRepository(d.api);
     _controller = PagedController(
       session: d.session,
-      fetch: _feed.fetch,
-      id: (FeedItem e) => e.id,
+      fetch: _feed.home,
+      // Both sources may hold the same post; activity and post IDs can clash.
+      id: (FeedItem e) =>
+          e.targetType == 'POST' ? 'post-${e.targetId}' : 'feed-${e.id}',
       cache: d.cache,
       resource: 'feed/home-v1',
       encode: (e) => e.toJson(),
@@ -348,7 +350,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                 items.isEmpty
                     ? ''
                     : c.items.length >= 200
-                    ? 'Đã tải 200 hoạt động. Kéo xuống để làm mới.'
+                    ? 'Đã tải 200 mục. Kéo xuống để làm mới.'
                     : 'Bạn đã xem hết bảng tin.',
                 textAlign: TextAlign.center,
               ),
@@ -357,7 +359,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
           final item = items[index - 1];
           if (item.post != null) {
             return PostCard(
-              key: ValueKey('post-${item.id}'),
+              key: ValueKey('post-${item.post!.id}'),
               post: item.post!,
               repository: _posts,
               onChanged: _update,

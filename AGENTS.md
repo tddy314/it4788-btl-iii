@@ -119,6 +119,7 @@ Danh sách dưới đây là các tình huống nhóm chủ động dự kiến,
 
 - Giữ builder/route của các thành viên khác; không khôi phục tab Cá nhân tạm của nhánh feat2 cũ. Không sửa implementation `app/core` để ghép feed.
 - Giữ `shared_preferences_android` 2.5.4 hoặc bản tương thích có sửa lỗi R8/JNI. Bản 2.5.1 đã làm cache lỗi trên APK release dù unit test đạt. Giữ dependency video_player cho trình phát video.
+- Bảng tin (07/12) theo PDF: `activity-feeds` (bạn bè) trước; khi hết trang thì nối bài người khác từ `search?type=POST` không có `query` (cursor âm là offset search). Mỗi bài được tải lại qua `posts/{id}`. Hồ sơ người khác dùng `PostCard` chung. Xem `docs/muc-2-feed-posts.md`.
 - Feed cache theo tài khoản, tối đa 40 mục/512 KiB trên đĩa và 200 mục RAM. Chỉ lưu bài PUBLIC cùng trường hiển thị sự kiện. Bản nháp media dùng tệp bền vững và dấu chủ sở hữu picker để tránh khôi phục nhầm tài khoản.
 - Backend có thể giữ sự kiện CREATED_POST sau khi xóa bài. Phải kiểm tra chi tiết, lọc 403/404 và vẫn cho tải trang kế tiếp khi trang hiện tại bị lọc hết. Không replay thao tác ghi sau timeout; cần đối soát trước khi thử lại.
 - Đã kiểm tra backend thật và Android ảo ngày 05–07/11: đăng ảnh/video, phát video, Like, bình luận, sửa/xóa; tắt toàn bộ mạng rồi force-stop/mở lại vẫn thấy bài và ảnh cache. Dữ liệu thử đã dọn. Kết quả kiểm thử tích hợp ngày 14/11 ghi riêng trong bàn giao; không coi các lần kiểm tra trước là nghiệm thu bản merge hoặc điện thoại vật lý.
