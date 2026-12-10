@@ -33,6 +33,7 @@ class CommentsScreen extends StatefulWidget {
     this.headerBuilder,
     this.ancestors = const {},
     this.onRefreshHeader,
+    this.onCommentDeleted,
   });
   final int postId;
   final int? parentId;
@@ -45,6 +46,7 @@ class CommentsScreen extends StatefulWidget {
   final Widget Function(VoidCallback reply)? headerBuilder;
   final Set<int> ancestors;
   final Future<void> Function()? onRefreshHeader;
+  final ValueChanged<PostComment>? onCommentDeleted;
   @override
   State<CommentsScreen> createState() => _CommentsScreenState();
 }
@@ -118,6 +120,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
   final _confirmedComments = <int, PostComment>{};
   final _deleting = <int>{};
   final _deleteUnknown = <int>{};
+  final _deletePrompts = <int>{};
+  bool _parentRemoved = false;
   String? _message;
   Future<void> _writes = Future.value();
   @override
@@ -398,16 +402,43 @@ class _CommentsScreenState extends State<CommentsScreen> {
   Future<void> _delete(
     PostComment comment, {
     PagedController<PostComment>? thread,
+    bool header = false,
   }) async {
     final list = thread ?? _list!;
-    if (_deleting.contains(comment.id)) return;
-    if (_deleteUnknown.contains(comment.id)) {
-      if (list.busy) return;
-      await list.refresh();
-      if (!mounted || list.failure != null) return;
-      _deleteUnknown.remove(comment.id);
+    if (!list.active ||
+        comment.deleted ||
+        comment.author.id?.toString() != _user ||
+        _sending ||
+        _deleting.contains(comment.id) ||
+        _deletePrompts.contains(comment.id)) {
       return;
     }
+    if (_deleteUnknown.contains(comment.id)) {
+      if (list.busy) return;
+      setState(() => _deleting.add(comment.id));
+      try {
+        if (header) {
+          if (!await _headerStillExists(comment)) {
+            if (mounted && list.active) _finishHeaderDeletion(comment);
+            return;
+          }
+        } else {
+          await list.refresh();
+          if (!mounted || list.failure != null || !list.active) return;
+        }
+        if (mounted && list.active) _deleteUnknown.remove(comment.id);
+      } on AppFailure catch (error) {
+        if (mounted && list.active) _message = error.message;
+      } finally {
+        if (mounted) setState(() => _deleting.remove(comment.id));
+      }
+      return;
+    }
+    if (_repo.api.connection.status == ConnectionStatus.offline) {
+      setState(() => _message = AppFailure.offline.message);
+      return;
+    }
+    _deletePrompts.add(comment.id);
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -424,11 +455,21 @@ class _CommentsScreenState extends State<CommentsScreen> {
         ],
       ),
     );
-    if (yes != true || !mounted) return;
+    _deletePrompts.remove(comment.id);
+    if (yes != true ||
+        !mounted ||
+        !list.active ||
+        _deleting.contains(comment.id)) {
+      return;
+    }
     setState(() => _deleting.add(comment.id));
     try {
       await _repo.deleteComment(comment.id, cancel: _cancel);
       if (mounted && _list!.active) {
+        if (header) {
+          _finishHeaderDeletion(comment);
+          return;
+        }
         if (thread != null) {
           for (final entry in _replies.entries) {
             if (identical(entry.value, thread)) {
@@ -449,15 +490,74 @@ class _CommentsScreenState extends State<CommentsScreen> {
           items.remove(comment.id);
         }
         list.removeWhere((c) => c.id == comment.id);
+        widget.onCommentDeleted?.call(comment);
         widget.onMutation?.call();
       }
     } on AppFailure catch (e) {
+      if (!mounted || !list.active) return;
       if (uncertainWrite(e)) _deleteUnknown.add(comment.id);
       _message = e.message;
       if (accessRevoked(e)) await list.refresh();
     } finally {
       if (mounted) setState(() => _deleting.remove(comment.id));
     }
+  }
+
+  Future<bool> _headerStillExists(PostComment comment) async {
+    int? after;
+    final seen = <int>{};
+    // Reconcile a lost DELETE response against the parent's direct list;
+    // the current page contains its children, not the header itself.
+    for (var page = 0; page < 10; page++) {
+      final result = await _repo.comments(
+        widget.postId,
+        parent: comment.parentId,
+        after: after,
+        sort: 'newest',
+        cancel: _cancel,
+      );
+      for (final item in result.items) {
+        if (item.id == comment.id) return !item.deleted;
+      }
+      if (!result.hasNext) return false;
+      if (result.after == null || !seen.add(result.after!)) {
+        throw AppFailure.invalidData;
+      }
+      after = result.after;
+    }
+    throw const AppFailure(
+      FailureKind.rejected,
+      'Không thể tải bình luận. Vui lòng thử lại.',
+    );
+  }
+
+  void _finishHeaderDeletion(PostComment comment) {
+    _parentRemoved = true;
+    widget.onCommentDeleted?.call(comment);
+    widget.onMutation?.call();
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+  }
+
+  void _childDeleted(PostComment comment) {
+    if (!mounted || !_list!.active) return;
+    _confirmedComments.remove(comment.id);
+    _list!.removeWhere((c) => c.id == comment.id);
+    for (final items in _confirmedReplies.values) {
+      items.remove(comment.id);
+    }
+    if (comment.parentId != null) {
+      _adjustReplyCount(comment.parentId!, -1);
+      _replies[comment.parentId!]?.removeWhere((c) => c.id == comment.id);
+    }
+    if (widget.parentId != null && comment.parentId == widget.parentId) {
+      _parentTotal =
+          ((_parentTotal ?? widget.parentComment?.replyCount ?? 0) - 1).clamp(
+            0,
+            1 << 31,
+          );
+    }
+    setState(() => _previewRevision++);
+    widget.onCommentDeleted?.call(comment);
   }
 
   @override
@@ -511,6 +611,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
           },
           threadedPages: true,
           onMutation: widget.onMutation,
+          onCommentDeleted: _childDeleted,
         ),
       ),
     );
@@ -534,57 +635,62 @@ class _CommentsScreenState extends State<CommentsScreen> {
     PostComment comment, {
     PagedController<PostComment>? thread,
     Set<int> ancestors = const {},
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      CommentRow(
-        author: comment.author,
-        content: comment.content,
-        createdAt: comment.createdAt,
-        deleted: comment.deleted,
-        isReply: ancestors.isNotEmpty,
-        showThreadLine: _replies.containsKey(comment.id),
-        replyCount: _replyCount(comment),
-        replyKey: ValueKey('reply-${comment.id}'),
-        onOpen: widget.threadedPages ? () => _openComment(comment) : null,
-        onReply: !_ready || _sending
-            ? null
-            : () => widget.threadedPages
-                  ? _openComment(comment)
-                  : _selectReply(comment),
-        canDelete: !comment.deleted && comment.author.id?.toString() == _user,
-        deleting: _deleting.contains(comment.id),
-        deleteUnknown: _deleteUnknown.contains(comment.id),
-        onDelete: () => _delete(comment, thread: thread),
-      ),
-      if (widget.threadedPages && !comment.deleted && comment.replyCount > 0)
-        CommentPreview(
-          key: ValueKey(
-            'preview-${comment.id}-${comment.replyCount}-$_previewRevision',
-          ),
-          postId: widget.postId,
-          parentId: comment.id,
-          onOpen: _openComment,
-        ),
-      if (!comment.deleted &&
-          !widget.threadedPages &&
-          !ancestors.contains(comment.id) &&
-          _replies.containsKey(comment.id))
-        Container(
-          margin: EdgeInsets.only(left: ancestors.length < 2 ? 23 : 0),
-          padding: EdgeInsets.only(left: ancestors.length < 2 ? 12 : 0),
-          decoration: BoxDecoration(
-            border: Border(
-              left: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant,
-              ),
+  }) => comment.deleted
+      ? const SizedBox.shrink()
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CommentRow(
+              author: comment.author,
+              content: comment.content,
+              createdAt: comment.createdAt,
+              deleted: comment.deleted,
+              isReply: ancestors.isNotEmpty,
+              showThreadLine: _replies.containsKey(comment.id),
+              replyCount: _replyCount(comment),
+              replyKey: ValueKey('reply-${comment.id}'),
+              onOpen: widget.threadedPages ? () => _openComment(comment) : null,
+              onReply: !_ready || _sending
+                  ? null
+                  : () => widget.threadedPages
+                        ? _openComment(comment)
+                        : _selectReply(comment),
+              canDelete:
+                  !comment.deleted && comment.author.id?.toString() == _user,
+              deleting: _deleting.contains(comment.id),
+              deleteUnknown: _deleteUnknown.contains(comment.id),
+              onDelete: () => _delete(comment, thread: thread),
             ),
-          ),
-          child: _replyThread(comment, {...ancestors, comment.id}),
-        ),
-      if (ancestors.isEmpty) const Divider(height: 1),
-    ],
-  );
+            if (widget.threadedPages &&
+                !comment.deleted &&
+                comment.replyCount > 0)
+              CommentPreview(
+                key: ValueKey(
+                  'preview-${comment.id}-${comment.replyCount}-$_previewRevision',
+                ),
+                postId: widget.postId,
+                parentId: comment.id,
+                onOpen: _openComment,
+              ),
+            if (!comment.deleted &&
+                !widget.threadedPages &&
+                !ancestors.contains(comment.id) &&
+                _replies.containsKey(comment.id))
+              Container(
+                margin: EdgeInsets.only(left: ancestors.length < 2 ? 23 : 0),
+                padding: EdgeInsets.only(left: ancestors.length < 2 ? 12 : 0),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                ),
+                child: _replyThread(comment, {...ancestors, comment.id}),
+              ),
+            if (ancestors.isEmpty) const Divider(height: 1),
+          ],
+        );
 
   Widget _replyThread(PostComment parent, Set<int> ancestors) {
     final list = _replies[parent.id]!;
@@ -599,7 +705,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 .reversed)
           if (!list.items.any((item) => item.id == c.id)) c,
       ...list.items,
-    ];
+    ].where((c) => !c.deleted).toList();
     return Column(
       key: ValueKey('replies-${parent.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -632,7 +738,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
         for (final confirmed in _confirmedComments.values.toList().reversed)
           if (!list.items.any((c) => c.id == confirmed.id)) confirmed,
       ...?list?.items,
-    ];
+    ].where((c) => !c.deleted).toList();
     final body = SafeArea(
       top: false,
       child: list == null
@@ -651,7 +757,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
                           if (widget.headerBuilder != null)
                             widget.headerBuilder!(_inputFocus.requestFocus),
                           if (canShowContent &&
-                              widget.parentComment != null) ...[
+                              widget.parentComment != null &&
+                              !widget.parentComment!.deleted &&
+                              !_parentRemoved) ...[
                             CommentRow(
                               author: widget.parentComment!.author,
                               content: widget.parentComment!.content,
@@ -665,6 +773,17 @@ class _CommentsScreenState extends State<CommentsScreen> {
                                   : _parentTotal ??
                                         widget.parentComment!.replyCount,
                               onReply: _inputFocus.requestFocus,
+                              canDelete:
+                                  widget.parentComment!.author.id?.toString() ==
+                                  _user,
+                              deleting: _deleting.contains(
+                                widget.parentComment!.id,
+                              ),
+                              deleteUnknown: _deleteUnknown.contains(
+                                widget.parentComment!.id,
+                              ),
+                              onDelete: () =>
+                                  _delete(widget.parentComment!, header: true),
                             ),
                             const Divider(),
                           ],

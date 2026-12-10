@@ -15,6 +15,8 @@ import 'package:it4788_btl/features/notifications/presentation/notifications_tab
 
 import '../question_bank/qb_fakes.dart';
 import '../lecturer/lecturer_test.dart' show settleReads;
+import '../posts/posts_test.dart' show postJson;
+import 'supplemental_notifications_test.dart' show comment;
 
 Map<String, Object?> notificationPage(int unread) => {
   'items': [
@@ -39,6 +41,14 @@ void main() {
     h = QbHarness();
     await h.signIn();
     h.adapter.json('GET', 'notifications', notificationPage(1));
+    h.adapter.json('GET', 'posts/me', page([], key: 'items'));
+    h.adapter.json(
+      'GET',
+      'friendships/requests/received',
+      page([], key: 'items'),
+    );
+    h.adapter.json('GET', 'users/me', {'user_id': 7, 'role': 'STUDENT'});
+    h.adapter.json('GET', 'sessions/my-submissions', page([]));
   });
   tearDown(() => h.dependencies.dispose());
 
@@ -48,6 +58,117 @@ void main() {
     tabBuilders: {
       AppTab.feed: (_) => const Text('Bảng tin thử'),
       AppTab.notifications: (_) => const NotificationsTab(),
+    },
+  );
+
+  testWidgets(
+    'Tab combines received requests and comments, while unread filter and dot use server state only',
+    (tester) async {
+      h.adapter.json(
+        'GET',
+        'posts/me',
+        page([
+          {...postJson(), 'comment_count': 1},
+        ], key: 'items'),
+      );
+      h.adapter.json('GET', 'comments', page([comment(201)], key: 'items'));
+      h.adapter.json(
+        'GET',
+        'friendships/requests/received',
+        page([
+          {
+            'requester': {'user_id': 9, 'full_name': 'Bạn mới'},
+            'status': 'PENDING',
+            'created_at': '2026-12-08T04:00:00Z',
+          },
+        ], key: 'items'),
+      );
+      await tester.pumpWidget(app());
+      await settleReads(tester);
+      // Supplementary source reads happen only when the tab is first opened.
+      expect(h.adapter.called('GET', 'comments'), isEmpty);
+      await tester.tap(find.byTooltip('Thông báo'));
+      await settleReads(tester);
+      expect(
+        find.textContaining(
+          'Bạn học đã bình luận bài viết của bạn.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Bạn mới đã gửi lời mời kết bạn.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Thông báo (1)'), findsOneWidget);
+      expect(dot, findsWidgets);
+      await tester.tap(find.text('Chưa đọc (1)'));
+      await settleReads(tester);
+      expect(
+        find.textContaining('Bạn học đã bình luận', findRichText: true),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Bạn mới đã gửi', findRichText: true),
+        findsNothing,
+      );
+      expect(find.text('Thông báo thử', findRichText: true), findsOneWidget);
+      expect(h.adapter.requests.where((r) => r.method == 'POST'), isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'New comment and friend request from API appear on opening notifications without Firebase',
+    (tester) async {
+      h.adapter.json('GET', 'notifications', {
+        'items': [],
+        'unread_count': 0,
+        'pagination': {'after': null, 'has_next': false},
+      });
+      await tester.pumpWidget(app());
+      await settleReads(tester);
+      h.adapter.json('GET', 'notifications', {
+        'items': [
+          {
+            'notification_id': 42,
+            'type': 'NEW_COMMENT',
+            'title': 'Bình luận mới',
+            'body': 'Bạn học đã bình luận bài viết của bạn.',
+            'read_at': null,
+            'created_at': '2026-12-08T03:00:00Z',
+            'target': {'type': 'POST', 'target_id': 10},
+          },
+          {
+            'notification_id': 43,
+            'type': 'FRIEND_REQUEST',
+            'title': 'Lời mời kết bạn',
+            'body': 'Bạn có lời mời kết bạn mới.',
+            'read_at': null,
+            'created_at': '2026-12-08T03:01:00Z',
+            'target': {'type': 'USER', 'target_id': 8},
+          },
+        ],
+        'unread_count': 2,
+        'pagination': {'after': null, 'has_next': false},
+      });
+      await tester.tap(find.byTooltip('Thông báo'));
+      await settleReads(tester);
+      expect(
+        find.text('Bạn học đã bình luận bài viết của bạn.', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Bạn có lời mời kết bạn mới.', findRichText: true),
+        findsOneWidget,
+      );
+      expect(dot, findsWidgets);
+      expect(h.adapter.called('GET', 'notifications'), hasLength(2));
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
@@ -189,17 +310,19 @@ void main() {
       session.didChangeAppLifecycleState(AppLifecycleState.resumed);
       await settleReads(tester);
       expect(h.adapter.called('GET', 'notifications'), hasLength(2));
+      h.adapter.json('GET', 'notifications', notificationPage(0));
       pending.complete(envelope(notificationPage(0)));
       await settleReads(tester);
       expect(session.value, isFalse);
+      expect(h.adapter.called('GET', 'notifications'), hasLength(3));
       h.adapter.json('GET', 'notifications', notificationPage(1));
       h.connection.change(ConnectionStatus.offline);
       h.connection.change(ConnectionStatus.available);
       await settleReads(tester);
       expect(session.value, isTrue);
-      expect(h.adapter.called('GET', 'notifications'), hasLength(3));
+      expect(h.adapter.called('GET', 'notifications'), hasLength(4));
       await tester.pump(const Duration(minutes: 5));
-      expect(h.adapter.called('GET', 'notifications'), hasLength(3));
+      expect(h.adapter.called('GET', 'notifications'), hasLength(4));
       session.dispose();
     },
   );
@@ -232,6 +355,31 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       unread.dispose();
+    },
+  );
+
+  testWidgets(
+    'An event during notification initialization triggers one fresh read afterwards',
+    (tester) async {
+      final pending = Completer<ResponseBody>();
+      h.adapter.on('GET', 'notifications', (_) => pending.future);
+      final session = NotificationSession(h.dependencies);
+      await settleReads(tester);
+      expect(h.adapter.called('GET', 'notifications'), hasLength(1));
+      await session.refresh();
+      await session.refresh();
+      h.adapter.json('GET', 'notifications', notificationPage(1));
+      pending.complete(
+        envelope({
+          'items': [],
+          'unread_count': 0,
+          'pagination': {'after': null, 'has_next': false},
+        }),
+      );
+      await settleReads(tester);
+      expect(h.adapter.called('GET', 'notifications'), hasLength(2));
+      expect(session.value, isTrue);
+      session.dispose();
     },
   );
 }

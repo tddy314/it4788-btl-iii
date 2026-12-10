@@ -17,6 +17,7 @@ class ProfileController extends ChangeNotifier {
   final String id;
   UserProfile? profile;
   RelationshipStats? stats;
+  FriendRequestDirection? requestDirection;
   AppFailure? failure;
   AppFailure? statsFailure;
   bool loading = false;
@@ -36,6 +37,7 @@ class ProfileController extends ChangeNotifier {
     failure = null;
     statsFailure = null;
     stats = null; // Old permissions must not enable buttons during refresh.
+    requestDirection = null;
     notifyListeners();
     if (own && profile == null) {
       try {
@@ -74,6 +76,14 @@ class ProfileController extends ChangeNotifier {
         final freshStats = await repository.social.stats(id);
         if (!current()) return;
         stats = freshStats;
+        if (!own &&
+            freshStats.blocked == false &&
+            freshStats.isFriend == false &&
+            freshStats.requestStatus == 'PENDING') {
+          final direction = await repository.social.pendingRequestDirection(id);
+          if (!current()) return;
+          requestDirection = direction;
+        }
         if (!own && freshStats.blocked != false) {
           profile = null;
           failure = const AppFailure(
@@ -118,6 +128,7 @@ class ProfileController extends ChangeNotifier {
     loading = false;
     if (hide) profile = null;
     stats = null;
+    requestDirection = null;
     if (active) notifyListeners();
   }
 

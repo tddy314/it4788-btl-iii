@@ -93,7 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         unblockedUserId: action == SocialAction.unblock ? _controller.id : null,
       );
       if (mounted && _social!.lease.active && done) {
-        setState(() => _message = 'Đã đối soát và cập nhật quan hệ.');
+        setState(() => _message = 'Thành công');
       }
     } catch (error) {
       if (mounted && _social!.lease.active) {
@@ -259,7 +259,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 for (final sessions in [
                                   false,
-                                  if (profile.text('role') != 'LECTURER') true,
+                                  if (_controller.own &&
+                                      profile.text('role') != 'LECTURER')
+                                    true,
                                 ])
                                   ListTile(
                                     leading: Icon(
@@ -272,8 +274,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                     trailing: const Icon(Icons.chevron_right),
                                     enabled:
-                                        !_controller.fromCache &&
-                                        _controller.failure == null,
+                                        !sessions ||
+                                        (!_controller.fromCache &&
+                                            _controller.failure == null),
                                     onTap: () => Navigator.push(
                                       context,
                                       MaterialPageRoute<void>(
@@ -423,7 +426,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: EdgeInsets.zero,
             ),
             onPressed: _controller.own ? () => _people(entry.$1) : null,
-            child: Text('${entry.$2 ?? '—'} ${entry.$1.label.toLowerCase()}'),
+            child: Text(
+              '${entry.$1 == RelationshipList.friends ? socialCountLabel(entry.$2) : entry.$2 ?? '—'} ${entry.$1.label.toLowerCase()}',
+            ),
           ),
       ],
     );
@@ -481,10 +486,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
             label: const Text('Hủy kết bạn'),
           )
         else if (stats?.requestStatus == 'PENDING')
-          OutlinedButton(
-            onPressed: () => _people(RelationshipList.received),
-            child: const Text('Kiểm tra lời mời kết bạn'),
-          )
+          if (_controller.requestDirection == FriendRequestDirection.sent)
+            OutlinedButton(
+              onPressed: enabled
+                  ? () => _act(SocialAction.cancelRequest)
+                  : null,
+              child: const Text('Hủy lời mời'),
+            )
+          else if (_controller.requestDirection ==
+              FriendRequestDirection.received)
+            FilledButton(
+              onPressed: enabled ? () => _act(SocialAction.accept) : null,
+              child: const Text('Xác nhận'),
+            )
+          else
+            const OutlinedButton(
+              onPressed: null,
+              child: Text('Lời mời kết bạn'),
+            )
         else
           FilledButton.icon(
             onPressed: enabled ? () => _act(SocialAction.request) : null,

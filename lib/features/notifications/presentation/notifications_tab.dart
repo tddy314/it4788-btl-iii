@@ -6,6 +6,8 @@ import '../../../app/app_scope.dart';
 import '../../../core/widgets/app_states.dart';
 import '../controllers/notification_controller.dart';
 import '../controllers/notification_session.dart';
+import '../controllers/supplemental_notifications.dart';
+import '../models/notification_item.dart';
 import '../data/notification_repository.dart';
 import 'widgets/notification_deep_link_handler.dart';
 import 'widgets/notification_tile.dart';
@@ -26,6 +28,9 @@ class _NotificationsTabState extends State<NotificationsTab> {
   bool _initialized = false;
   bool _ownsController = false;
   bool _visible = false;
+  SupplementalNotifications? _supplemental;
+  int _displayLimit = 20;
+  bool _loadingMore = false;
 
   @override
   void didChangeDependencies() {
@@ -38,6 +43,12 @@ class _NotificationsTabState extends State<NotificationsTab> {
       _initialized = true;
       final deps = AppScope.of(context);
       final userId = deps.session.tokens?.userId ?? 'anonymous';
+      if (deps.session.tokens != null) {
+        _supplemental = SupplementalNotifications(
+          api: deps.api,
+          store: deps.drafts,
+        )..initialize();
+      }
       final shared = sharedSession?.controller;
       if (shared != null) {
         _controller = shared;
@@ -59,7 +70,11 @@ class _NotificationsTabState extends State<NotificationsTab> {
     }
     if (becameVisible && sharedSession != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _visible) sharedSession.refresh();
+        if (mounted && _visible) {
+          sharedSession.refresh();
+          // Initialization already reads the sources for the first tab visit.
+          if (_supplemental?.busy == false) _supplemental?.refresh();
+        }
       });
     }
   }
@@ -67,7 +82,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
   void _onScroll() {
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 200) {
-      _controller?.loadMore();
+      _loadMore();
     }
   }
 
@@ -75,6 +90,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
   void dispose() {
     _scrollController.dispose();
     if (_ownsController) _controller?.dispose();
+    _supplemental?.dispose();
     super.dispose();
   }
 
@@ -86,7 +102,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
     }
 
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, ?_supplemental]),
       builder: (context, _) {
         final unread = controller.unreadCount;
         final title = unread > 0 ? 'Thông báo ($unread)' : 'Thông báo';
@@ -160,15 +176,22 @@ class _NotificationsTabState extends State<NotificationsTab> {
                 ),
               ),
               const Divider(height: 1),
-              if (controller.errorMessage != null &&
-                  controller.items.isNotEmpty)
+              if (controller.errorMessage != null && _mergedItems.isNotEmpty)
                 MaterialBanner(
                   content: Text(controller.errorMessage!),
                   actions: [
                     TextButton(
-                      onPressed: controller.isLoading
-                          ? null
-                          : controller.refresh,
+                      onPressed: controller.isLoading ? null : _refresh,
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              if (_supplemental?.error != null)
+                MaterialBanner(
+                  content: Text(_supplemental!.error!),
+                  actions: [
+                    TextButton(
+                      onPressed: _supplemental!.busy ? null : _refresh,
                       child: const Text('Thử lại'),
                     ),
                   ],
@@ -184,18 +207,20 @@ class _NotificationsTabState extends State<NotificationsTab> {
   }
 
   Widget _buildBody(BuildContext context, NotificationController controller) {
-    if (controller.isLoading && controller.items.isEmpty) {
+    final merged = _mergedItems;
+    if ((controller.isLoading || _supplemental?.busy == true) &&
+        merged.isEmpty) {
       return const AppLoadingState(message: 'Đang tải…');
     }
 
-    if (controller.errorMessage != null && controller.items.isEmpty) {
+    if (controller.errorMessage != null && merged.isEmpty) {
       return AppErrorState(
         message: controller.errorMessage!,
-        onRetry: () => controller.fetchFirstPage(),
+        onRetry: _refresh,
       );
     }
 
-    var displayItems = controller.items;
+    var displayItems = merged.take(_displayLimit).toList();
     if (_selectedFilter == NotificationFilter.unread) {
       displayItems = displayItems.where((e) => !e.isRead).toList();
     } else if (_selectedFilter == NotificationFilter.academic) {
@@ -213,7 +238,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
         NotificationFilter.all => 'Bạn sẽ nhận được thông báo khi có bạn bè tương tác hoặc kết quả duyệt câu hỏi.',
       };
       return RefreshIndicator.noSpinner(
-        onRefresh: controller.refresh,
+        onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
@@ -225,14 +250,10 @@ class _NotificationsTabState extends State<NotificationsTab> {
                 message: emptyMsg,
               ),
             ),
-            if (controller.hasNext)
+            if (_hasMore)
               TextButton(
-                onPressed: controller.isLoadingMore
-                    ? null
-                    : controller.loadMore,
-                child: Text(
-                  controller.isLoadingMore ? 'Đang tải…' : 'Tải thêm thông báo',
-                ),
+                onPressed: _loadingMore ? null : _loadMore,
+                child: Text(_loadingMore ? 'Đang tải…' : 'Tải thêm thông báo'),
               ),
           ],
         ),
@@ -240,12 +261,12 @@ class _NotificationsTabState extends State<NotificationsTab> {
     }
 
     return RefreshIndicator.noSpinner(
-      onRefresh: controller.refresh,
+      onRefresh: _refresh,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(vertical: 8),
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: displayItems.length + (controller.hasNext ? 1 : 0),
+        itemCount: displayItems.length + (_hasMore ? 1 : 0),
         separatorBuilder: (_, _) => const SizedBox(height: 2),
         itemBuilder: (context, index) {
           if (index == displayItems.length) {
@@ -253,13 +274,9 @@ class _NotificationsTabState extends State<NotificationsTab> {
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(
                 child: TextButton(
-                  onPressed: controller.isLoadingMore
-                      ? null
-                      : controller.loadMore,
+                  onPressed: _loadingMore ? null : _loadMore,
                   child: Text(
-                    controller.isLoadingMore
-                        ? 'Đang tải…'
-                        : 'Tải thêm thông báo',
+                    _loadingMore ? 'Đang tải…' : 'Tải thêm thông báo',
                   ),
                 ),
               ),
@@ -268,14 +285,51 @@ class _NotificationsTabState extends State<NotificationsTab> {
 
           final item = displayItems[index];
           return NotificationTile(
+            key: ValueKey(item.notificationId),
             notification: item,
-            onTap: () {
-              controller.markAsRead(item.notificationId);
-              NotificationDeepLinkHandler.handleTap(context, item);
+            onTap: () async {
+              if (!item.isSupplemental) {
+                controller.markAsRead(item.notificationId);
+              }
+              await NotificationDeepLinkHandler.handleTap(context, item);
+              if (mounted) await _refresh();
             },
           );
         },
       ),
     );
+  }
+
+  List<NotificationItem> get _mergedItems {
+    return mergeNotificationFeeds(
+      _controller?.items ?? <NotificationItem>[],
+      _supplemental?.items ?? <NotificationItem>[],
+    );
+  }
+
+  bool get _hasMore =>
+      _displayLimit < 100 &&
+      (_mergedItems.length > _displayLimit || _controller?.hasNext == true);
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() => _displayLimit = 20);
+    await Future.wait([
+      if (_controller != null) _controller!.refresh(),
+      if (_supplemental != null) _supplemental!.refresh(),
+    ]);
+  }
+
+  Future<void> _loadMore() async {
+    if (!mounted || _loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      if (_controller?.hasNext == true) await _controller!.loadMore();
+      if (mounted) {
+        setState(() => _displayLimit = (_displayLimit + 20).clamp(20, 100));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 }

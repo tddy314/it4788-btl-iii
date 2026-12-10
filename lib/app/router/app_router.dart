@@ -45,12 +45,7 @@ class AppRouter {
             ),
           );
     } else if (settings.name == AppRoutes.home || isLogin) {
-      builder = (_) => AppShell(
-        builders: tabBuilders,
-        onComposePost: onComposePost,
-        hasUnreadNotifications: hasUnreadNotifications,
-        hasUnreadMessages: hasUnreadMessages,
-      );
+      builder = (_) => const AppShellHome();
     } else {
       builder =
           protectedRoutes[settings.name] ??

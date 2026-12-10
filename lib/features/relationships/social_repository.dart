@@ -50,9 +50,29 @@ class SocialRepository {
     int? after,
   }) => read(
     kind.path,
-    (data) => SocialPage.decode(data, kind.decode),
+    (data) => SocialPage.decode(
+      data,
+      kind.decode,
+      totalKey: switch (kind) {
+        RelationshipList.friends => 'total_friends',
+        RelationshipList.received => 'total_pending',
+        RelationshipList.sent => 'total_sent',
+        _ => null,
+      },
+    ),
     query: {'limit': 20, 'after': ?after},
   );
+
+  Future<FriendRequestDirection> pendingRequestDirection(String id) async {
+    socialId(id);
+    if (await _contains(RelationshipList.sent, id)) {
+      return FriendRequestDirection.sent;
+    }
+    if (await _contains(RelationshipList.received, id)) {
+      return FriendRequestDirection.received;
+    }
+    return FriendRequestDirection.none;
+  }
 
   Future<bool> _contains(RelationshipList kind, String id) async {
     int? cursor;
@@ -132,7 +152,7 @@ class SocialRepository {
       case SocialAction.request:
         if (state.isFriend == true || state.requestStatus == 'PENDING') return;
         if (state.isFriend != false ||
-            !['NONE', 'DECLINED'].contains(state.requestStatus)) {
+            ![null, 'NONE', 'DECLINED'].contains(state.requestStatus)) {
           throw AppFailure.invalidData;
         }
         final me = await read('users/me', socialJson);
@@ -160,6 +180,12 @@ class SocialRepository {
               ? (value) => _friendship(value, targetId, accepted: true)
               : null,
         );
+      case SocialAction.cancelRequest:
+        // Re-read before a user retry: an accepted invitation must never be
+        // treated as a friendship to delete, and a withdrawn one is not replayed.
+        if (state.isFriend == true) return;
+        if (!await _contains(RelationshipList.sent, targetId)) return;
+        await _write('friendships/requests/sent/$id', method: 'DELETE');
       case SocialAction.unfriend:
         if (state.isFriend == false) return;
         if (state.isFriend != true) throw AppFailure.invalidData;

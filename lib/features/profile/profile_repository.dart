@@ -51,6 +51,12 @@ class ProfileRepository {
     int? after,
   }) async {
     socialId(id);
+    if (sessions && id != social.lease.userId) {
+      throw const AppFailure(
+        FailureKind.forbidden,
+        'Không thể xem đề xuất của người khác.',
+      );
+    }
     if (id != social.lease.userId) {
       final relation = await social.stats(id);
       if (relation.blocked != false) {

@@ -11,6 +11,7 @@ class Repository extends Fake implements NotificationRepository {
   Completer<NotificationListResponse>? pending;
   AppFailure? failure, writeFailure;
   int posts = 0, clears = 0;
+  int reads = 0;
   NotificationListResponse? saved;
   NotificationReadResult? readResult;
   Completer<NotificationReadResult>? pendingRead;
@@ -26,6 +27,7 @@ class Repository extends Fake implements NotificationRepository {
     String? after,
     int limit = 20,
   }) async {
+    ++reads;
     if (failure != null) throw failure!;
     return pending == null
         ? NotificationListResponse(
@@ -72,7 +74,75 @@ class Repository extends Fake implements NotificationRepository {
   }
 }
 
+class HundredRepository extends Repository {
+  final cursors = <String?>[];
+  @override
+  Future<NotificationListResponse> fetchNotifications({
+    String? after,
+    int limit = 20,
+  }) async {
+    cursors.add(after);
+    final start = int.tryParse(after ?? '') ?? 0;
+    return NotificationListResponse(
+      items: [
+        for (var i = start; i < start + 20; i++)
+          NotificationItem(
+            notificationId: '$i',
+            type: 'SYSTEM',
+            title: 'Thông báo $i',
+            body: '',
+            createdAt: DateTime(2026).subtract(Duration(minutes: i)),
+          ),
+      ],
+      unreadCount: 7,
+      after: '${start + 20}',
+      hasNext: true,
+    );
+  }
+}
+
 void main() {
+  test(
+    'Cursor pagination stops at 100 without restarting the first page',
+    () async {
+      final r = HundredRepository();
+      final c = NotificationController(repository: r, userId: '7');
+      await c.initialize();
+      expect(c.items.length, 20);
+      for (var i = 0; i < 10; i++) {
+        await c.loadMore();
+      }
+      expect(c.items.length, 100);
+      expect(c.hasNext, isFalse);
+      expect(r.cursors, [null, '20', '40', '60', '80']);
+      expect(c.unreadCount, 7);
+      c.dispose();
+    },
+  );
+  test(
+    'Refresh arriving during a GET is coalesced into one follow-up GET',
+    () async {
+      final r = Repository();
+      final c = NotificationController(repository: r, userId: '7');
+      await c.initialize();
+      final pending = Completer<NotificationListResponse>();
+      r.pending = pending;
+      final oldRead = c.refresh();
+      await c.refresh();
+      await c.refresh();
+      expect(r.reads, 2);
+      r.pending = null;
+      pending.complete(
+        const NotificationListResponse(items: [], unreadCount: 0),
+      );
+      await oldRead;
+      await Future<void>.delayed(Duration.zero);
+      expect(r.reads, 3);
+      expect(c.items.single.notificationId, '1');
+      expect(c.unreadCount, 1);
+      c.dispose();
+    },
+  );
   test(
     'Tapping during refresh sends one read and an older GET cannot undo it',
     () async {

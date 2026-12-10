@@ -227,11 +227,45 @@ class _PostComposerScreenState extends State<PostComposerScreen>
             controller: widget.scrollController,
             padding: const EdgeInsets.all(16),
             children: [
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.public),
-                title: Text('Công khai'),
-                subtitle: Text('Tối đa 500 từ · 4 ảnh tĩnh'),
+              DropdownButtonFormField<String>(
+                key: ValueKey('post-visibility-${c.visibility}'),
+                initialValue: PostVisibility.fromValue(c.visibility)?.value,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Ai có thể xem bài viết?',
+                ),
+                hint: const Text('Chọn chế độ hiển thị'),
+                items: [
+                  for (final mode in PostVisibility.values)
+                    DropdownMenuItem(
+                      value: mode.value,
+                      child: Row(
+                        children: [
+                          Icon(switch (mode) {
+                            PostVisibility.public => Icons.public,
+                            PostVisibility.friends => Icons.people_outline,
+                            PostVisibility.onlyMe => Icons.lock_outline,
+                          }, size: 20),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              mode.label,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                onChanged: locked || !c.ready
+                    ? null
+                    : (value) {
+                        if (value != null) c.changeVisibility(value);
+                      },
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Tối đa 500 từ · 4 ảnh tĩnh'),
               ),
               TextField(
                 controller: _text,

@@ -8,11 +8,12 @@ import '../../core/widgets/app_states.dart';
 import '../relationships/social_repository.dart';
 import '../relationships/social_state.dart';
 import '../relationships/social_widgets.dart';
+import '../question_bank/question_bank_routes.dart';
 import 'profile_models.dart';
 import 'profile_repository.dart';
+import 'profile_posts_screen.dart';
 
-/// Read-only summaries. Detail routes belong to posts/question_bank features.
-class ProfileContentScreen extends StatefulWidget {
+class ProfileContentScreen extends StatelessWidget {
   const ProfileContentScreen({
     super.key,
     required this.userId,
@@ -23,13 +24,51 @@ class ProfileContentScreen extends StatefulWidget {
   final SocialChanges changes;
   final bool sessions;
   @override
-  State<ProfileContentScreen> createState() => _ProfileContentScreenState();
+  Widget build(BuildContext context) => sessions
+      ? _ProfileContentSummaryScreen(userId: userId, changes: changes)
+      : ProfilePostsScreen(userId: userId, changes: changes);
 }
 
-class _ProfileContentScreenState extends State<ProfileContentScreen> {
+class _ProfileContentSummaryScreen extends StatefulWidget {
+  const _ProfileContentSummaryScreen({
+    required this.userId,
+    required this.changes,
+  });
+  final String userId;
+  final SocialChanges changes;
+  bool get sessions => true;
+  @override
+  State<_ProfileContentSummaryScreen> createState() =>
+      _ProfileContentScreenState();
+}
+
+class _ProfileContentScreenState extends State<_ProfileContentSummaryScreen> {
   SocialRepository? _social;
   late SocialListController<ProfileContent> _list;
   int _revision = 0;
+  bool _opening = false;
+
+  Future<void> _open(ProfileContent item) async {
+    final social = _social;
+    if (_opening ||
+        social == null ||
+        !social.lease.active ||
+        widget.userId != social.lease.userId) {
+      return;
+    }
+    final id = int.tryParse(item.id);
+    if (id == null || id <= 0) return;
+    _opening = true;
+    try {
+      await Navigator.of(context)
+          .pushNamed(QuestionBankRoutes.submission, arguments: id);
+      // A session may have been edited/deleted or reviewed while it was open.
+      if (mounted && social.lease.active) await _list.load();
+    } finally {
+      _opening = false;
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -104,42 +143,51 @@ class _ProfileContentScreenState extends State<ProfileContentScreen> {
                   const AppEmptyState(title: 'Chưa có nội dung'),
                 for (final item in _list.items)
                   Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.title,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          if (item.subtitle != null) Text(item.subtitle!),
-                          if (item.status != null)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(item.status!),
-                            ),
-                          if (item.createdAt != null)
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _open(item),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              MaterialLocalizations.of(context)
-                                  .formatMediumDate(item.createdAt!.toLocal()),
+                              item.title,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                          if (item.content.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(item.content),
-                            ),
-                          if (item.image != null)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: AppNetworkImage(
-                                url: item.image,
-                                height: 200,
-                                width: double.infinity,
+                            if (item.subtitle != null) Text(item.subtitle!),
+                            if (item.status != null)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(item.status!),
                               ),
-                            ),
-                          if (item.video) const Text('Video đính kèm'),
-                        ],
+                            if (item.createdAt != null)
+                              Text(
+                                MaterialLocalizations.of(
+                                  context,
+                                ).formatMediumDate(item.createdAt!.toLocal()),
+                              ),
+                            if (item.content.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(item.content),
+                              ),
+                            if (item.image != null)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: AppNetworkImage(
+                                  url: item.image,
+                                  height: 200,
+                                  width: double.infinity,
+                                ),
+                              ),
+                            if (item.video) const Text('Video đính kèm'),
+                          ],
+                        ),
                       ),
                     ),
                   ),

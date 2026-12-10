@@ -6,6 +6,7 @@ import '../../app/app_scope.dart';
 import '../../core/errors/app_failure.dart';
 import '../../core/widgets/app_states.dart';
 import '../question_bank/question_bank_tab.dart';
+import '../question_bank/practice_catalog_view.dart';
 import '../relationships/social_scope.dart';
 import 'lecturer_repository.dart';
 import 'lecturer_resource.dart';
@@ -105,7 +106,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
       );
     }
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(
         children: [
           ListTile(
@@ -140,8 +141,11 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
             ),
           ),
           const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Duyệt câu hỏi'),
+              Tab(text: 'Câu hỏi theo môn'),
               Tab(text: 'Đề thi'),
               Tab(text: 'Lớp học'),
             ],
@@ -150,6 +154,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
             child: TabBarView(
               children: [
                 ReviewQueue(repository: _repository!),
+                const PracticeCatalogView(),
                 ExamsScreen(repository: _repository!),
                 ClassesScreen(repository: _repository!),
               ],

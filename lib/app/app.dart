@@ -47,6 +47,29 @@ class SqbApp extends StatefulWidget {
 }
 
 class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
+  GlobalKey<NavigatorState> _fallbackNavigatorKey = GlobalKey<NavigatorState>();
+  String? _navigationUserId;
+  final _routes = _ShellRouteObserver();
+  GlobalKey<NavigatorState> get _navigatorKey =>
+      widget.navigatorKey ?? _fallbackNavigatorKey;
+
+  Future<bool> _returnHome() async {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return false;
+    while (mounted && navigator.mounted && navigator.canPop()) {
+      final before = _routes.current;
+      await navigator.maybePop();
+      // Respect PopScope (upload/send in progress or unsaved form guards).
+      if (!mounted ||
+          !navigator.mounted ||
+          before?.isActive == true ||
+          identical(before, _routes.current)) {
+        return false;
+      }
+    }
+    return mounted && navigator.mounted;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +111,11 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
       child: ListenableBuilder(
         listenable: dependencies.session,
         builder: (context, _) {
+          final userId = dependencies.session.tokens?.userId;
+          if (_navigationUserId != userId) {
+            _navigationUserId = userId;
+            _fallbackNavigatorKey = GlobalKey<NavigatorState>();
+          }
           final router = AppRouter(
             session: dependencies.session,
             loginBuilder: widget.loginBuilder,
@@ -104,7 +132,19 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
             builder: (context, child) => Column(
               children: [
                 ConnectionBanner(connection: dependencies.connection),
-                Expanded(child: child ?? const SizedBox.shrink()),
+                Expanded(
+                  child: dependencies.session.hasSession
+                      ? AppShell(
+                          builders: widget.tabBuilders,
+                          navigator: child ?? const SizedBox.shrink(),
+                          navigatorKey: _navigatorKey,
+                          onReturnHome: _returnHome,
+                          onComposePost: widget.onComposePost,
+                          hasUnreadNotifications: widget.hasUnreadNotifications,
+                          hasUnreadMessages: widget.hasUnreadMessages,
+                        )
+                      : child ?? const SizedBox.shrink(),
+                ),
               ],
             ),
           );
@@ -119,7 +159,8 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
     RouteFactory? onGenerateRoute,
     TransitionBuilder? builder,
   }) => MaterialApp(
-    navigatorKey: widget.navigatorKey,
+    navigatorKey: _navigatorKey,
+    navigatorObservers: [_routes],
     key: key,
     title: 'SQB',
     debugShowCheckedModeBanner: false,
@@ -133,4 +174,31 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
     onGenerateRoute: onGenerateRoute,
     builder: builder,
   );
+}
+
+class _ShellRouteObserver extends NavigatorObserver {
+  final _stack = <Route<dynamic>>[];
+  Route<dynamic>? get current => _stack.lastOrNull;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null) _stack.clear();
+    _stack.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _stack.remove(route);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _stack.remove(route);
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (index < 0) return;
+    if (newRoute == null) {
+      _stack.removeAt(index);
+    } else {
+      _stack[index] = newRoute;
+    }
+  }
 }

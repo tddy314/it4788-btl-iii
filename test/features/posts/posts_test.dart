@@ -106,6 +106,87 @@ void main() {
       expect(adapter.requests, isEmpty);
     },
   );
+  test(
+    'All supported visibility modes are sent for create and update',
+    () async {
+      adapter.respond = (r) async => response(
+        200,
+        r.method == 'POST'
+            ? {...postJson(), 'visibility': (r.data as Map)['visibility']}
+            : {'post_id': 10},
+      );
+      for (final mode in PostVisibility.values) {
+        final post = await posts.create('Hello', [], visibility: mode.value);
+        expect(post.visibility, mode.value);
+        expect((adapter.requests.last.data as Map)['visibility'], mode.value);
+        await posts.update(10, 'Hello', [], visibility: mode.value);
+        expect((adapter.requests.last.data as Map)['visibility'], mode.value);
+      }
+      final calls = adapter.requests.length;
+      expect(
+        () => posts.create('Hello', [], visibility: 'UNKNOWN'),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(adapter.requests.length, calls);
+    },
+  );
+  test(
+    'Visibility survives drafts and content-only edits preserve private scope',
+    () async {
+      final store = DraftStore(MemoryStore());
+      final c = composer(store);
+      await c.restore();
+      c.changeContent('Hello');
+      c.changeVisibility('FRIENDS');
+      await c.save();
+      c.dispose();
+      final restored = composer(store);
+      await restored.restore();
+      expect(restored.visibility, 'FRIENDS');
+      restored.dispose();
+      await store.save(
+        userId: '7',
+        name: 'post/10',
+        data: {'content': 'Edited', 'retained': [], 'attachments': []},
+      );
+      final edit = ComposerController(
+        repository: posts,
+        mediaService: PostMediaService(api),
+        drafts: store,
+        session: session,
+        original: Post.fromJson({...postJson(), 'visibility': 'ONLY_ME'}),
+      );
+      await edit.restore();
+      expect(edit.visibility, 'ONLY_ME');
+      adapter.respond = (r) async => response(200, {'post_id': 10});
+      expect(await edit.submit(), 10);
+      expect((adapter.requests.last.data as Map)['visibility'], 'ONLY_ME');
+      edit.dispose();
+    },
+  );
+  test('Private detail is unavailable to another user and wrong-scope edit is not confirmed', () async {
+    adapter.respond = (r) async => response(200, {
+      ...postJson(),
+      'visibility': 'ONLY_ME',
+      'author': {'user_id': 8, 'name': 'Other'},
+    });
+    await expectLater(posts.get(10), throwsA(isA<AppFailure>()));
+    final edit = ComposerController(
+      repository: posts,
+      mediaService: PostMediaService(api),
+      drafts: DraftStore(MemoryStore()),
+      session: session,
+      original: Post.fromJson(postJson()),
+    );
+    await edit.restore();
+    edit.changeVisibility('FRIENDS');
+    edit.uncertain = true;
+    adapter.respond = (r) async => response(200, postJson());
+    expect(await edit.reconcile(), isNull);
+    expect(edit.uncertain, isTrue);
+    expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
+    edit.dispose();
+  });
   test('Media count/type/size/duration boundary validation', () {
     const photo = PostMedia(url: 'https://example.com/a.jpg', type: 'IMAGE');
     const video = PostMedia(url: 'https://example.com/a.mp4', type: 'VIDEO');
@@ -474,6 +555,25 @@ void main() {
       storage = MemoryStore();
       cache = JsonCache(storage);
     });
+    test(
+      'Changing public post to private removes its old disk snapshot',
+      () async {
+        final c = controller(
+          (_, _) async => CursorPage([Post.fromJson(postJson())], null, false),
+        );
+        await c.start();
+        await c.persist();
+        c.replaceWhere(
+          (p) => p.id == 10,
+          (p) => Post.fromJson({...p.toJson(), 'visibility': 'ONLY_ME'}),
+        );
+        await c.persist();
+        final saved = await cache.read(userId: '7', resource: 'test-feed');
+        expect(saved?.data, isEmpty);
+        expect(c.items.single.visibility, 'ONLY_ME');
+        c.dispose();
+      },
+    );
     test('Cold offline restores cache; refresh failures preserve it; reconnect replaces it', () async {
       await cache.write(userId: '7', resource: 'test-feed', data: [postJson()]);
       var offline = true;

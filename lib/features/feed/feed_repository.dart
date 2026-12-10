@@ -96,6 +96,10 @@ class FeedRepository {
               decode: Post.fromJson,
               cancelToken: cancel,
             );
+            if (!post.visibleTo(api.session.tokens?.userId)) {
+              onPostUnavailable?.call(item.targetId);
+              return null;
+            }
             return item.withPost(post);
           } on AppFailure catch (error) {
             if (error.kind == FailureKind.forbidden ||

@@ -23,6 +23,7 @@ class ComposerController extends ChangeNotifier {
     this.original,
   }) : userId = session.tokens!.userId {
     content = original?.content ?? '';
+    visibility = original?.visibility ?? 'PUBLIC';
     retained = [...?original?.media];
     session.addListener(_sessionChanged);
   }
@@ -34,6 +35,7 @@ class ComposerController extends ChangeNotifier {
   final String userId;
   String get draftName => 'post/${original?.id ?? 'new'}';
   String content = '';
+  String visibility = 'PUBLIC';
   List<PostMedia> retained = [];
   List<DraftAttachment> attachments = [];
   bool ready = false, busy = false, uncertain = false;
@@ -63,6 +65,11 @@ class ComposerController extends ChangeNotifier {
       final data = await drafts.read(userId: userId, name: draftName);
       if (!active) return;
       if (data != null) {
+        // Old drafts inherit the original scope when editing. Never silently
+        // widen an existing/private or unknown scope to PUBLIC.
+        if (data.containsKey('visibility')) {
+          visibility = textValue(data['visibility']);
+        }
         content = data['content'] as String;
         retained = (data['retained'] as List).map(PostMedia.fromJson).toList();
         attachments = (data['attachments'] as List)
@@ -85,6 +92,7 @@ class ComposerController extends ChangeNotifier {
     if (!active || !ready || _completed) return Future.value();
     final snapshot = {
       'content': content,
+      'visibility': visibility,
       'retained': retained.map((e) => e.toJson()).toList(),
       'attachments': attachments.map((e) => e.toJson()).toList(),
       'uncertain': uncertain,
@@ -108,6 +116,20 @@ class ComposerController extends ChangeNotifier {
     content = value;
     if (draftDurable) message = null;
     unawaited(save());
+  }
+
+  void changeVisibility(String value) {
+    if (!active ||
+        !ready ||
+        busy ||
+        uncertain ||
+        PostVisibility.fromValue(value) == null) {
+      return;
+    }
+    visibility = value;
+    if (draftDurable) message = null;
+    unawaited(save());
+    emit();
   }
 
   Future<void> addFiles(List<XFile> files) async {
@@ -183,6 +205,11 @@ class ComposerController extends ChangeNotifier {
 
   Future<int?> submit() async {
     if (!active || busy || !ready || uncertain) return null;
+    if (PostVisibility.fromValue(visibility) == null) {
+      message = 'Chọn chế độ hiển thị bài viết.';
+      emit();
+      return null;
+    }
     final invalid = Validators.maxWords(content, 500);
     if (invalid != null ||
         (content.trim().isEmpty && retained.isEmpty && attachments.isEmpty)) {
@@ -256,10 +283,21 @@ class ComposerController extends ChangeNotifier {
       int id;
       try {
         if (original == null) {
-          id = (await repository.create(content, media, cancel: cancel)).id;
+          id = (await repository.create(
+            content,
+            media,
+            cancel: cancel,
+            visibility: visibility,
+          )).id;
         } else {
           id = original!.id;
-          await repository.update(id, content, media, cancel: cancel);
+          await repository.update(
+            id,
+            content,
+            media,
+            cancel: cancel,
+            visibility: visibility,
+          );
         }
       } on AppFailure catch (e) {
         uncertain = uncertainWrite(e);
@@ -321,6 +359,7 @@ class ComposerController extends ChangeNotifier {
         // alone cannot prove which POST created it. Let the user inspect it.
         if ((original != null || confirmedId == post.id) &&
             post.content == EmoteConverter.convert(content.trim()) &&
+            post.visibility == visibility &&
             listEquals(post.media.map((e) => e.url).toList(), urls)) {
           await complete();
           return post;
@@ -351,6 +390,7 @@ class ComposerController extends ChangeNotifier {
         !uncertain ||
         original != null ||
         post.author.id?.toString() != userId ||
+        post.visibility != visibility ||
         post.content != EmoteConverter.convert(content.trim())) {
       return false;
     }

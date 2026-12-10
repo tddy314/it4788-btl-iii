@@ -22,12 +22,14 @@ class PostDetailScreen extends StatefulWidget {
     this.onChanged,
     this.onUnavailable,
     this.initialAction,
+    this.onCommentDeleted,
   });
   final int id;
   final Post? initial;
   final ValueChanged<Post>? onChanged;
   final VoidCallback? onUnavailable;
   final String? initialAction;
+  final ValueChanged<PostComment>? onCommentDeleted;
   @override
   State<PostDetailScreen> createState() => _PostDetailScreenState();
 }
@@ -37,6 +39,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Post? _post;
   AppFailure? _failure;
   bool _busy = false, _deleting = false, _deleteUncertain = false;
+  bool _readingCount = false, _countAgain = false;
+  int _commentRevision = 0;
   final _cancel = CancelToken();
   late String? _pendingAction = widget.initialAction;
 
@@ -83,6 +87,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   Future<void> _load() async {
     if (_busy) return;
+    final commentRevision = _commentRevision;
     setState(() {
       _busy = true;
       _failure = null;
@@ -91,10 +96,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       final post = await _repo!.get(widget.id, cancel: _cancel);
       if (!mounted) return;
       setState(() {
-        _post = post;
+        _post = commentRevision != _commentRevision && _post != null
+            ? post.withCommentCount(_post!.commentCount)
+            : post;
         _deleteUncertain = false;
       });
-      widget.onChanged?.call(post);
+      widget.onChanged?.call(_post!);
       WidgetsBinding.instance.addPostFrameCallback((_) => _runInitialAction());
     } on AppFailure catch (e) {
       if (!mounted) return;
@@ -105,6 +112,41 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _refreshCommentCount() async {
+    ++_commentRevision;
+    if (_readingCount) {
+      _countAgain = true;
+      return;
+    }
+    _readingCount = true;
+    final user = _repo!.api.session.tokens?.userId;
+    bool current() => mounted && _repo!.api.session.tokens?.userId == user;
+    try {
+      do {
+        _countAgain = false;
+        final revision = _commentRevision;
+        try {
+          final fresh = await _repo!.get(widget.id, cancel: _cancel);
+          if (!current()) return;
+          if (revision != _commentRevision) continue;
+          final post = _post;
+          if (post != null) {
+            setState(() => _post = post.withCommentCount(fresh.commentCount));
+            widget.onChanged?.call(_post!);
+          }
+        } on AppFailure catch (error) {
+          if (!current()) return;
+          if (accessRevoked(error)) {
+            setState(() => _post = null);
+            widget.onUnavailable?.call();
+          }
+        }
+      } while (_countAgain && current());
+    } finally {
+      _readingCount = false;
     }
   }
 
@@ -245,7 +287,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               postId: widget.id,
               embedded: true,
               threadedPages: true,
-              onMutation: _load,
+              onMutation: _refreshCommentCount,
+              onCommentDeleted: widget.onCommentDeleted,
               onRefreshHeader: _load,
               headerBuilder: (reply) => Column(
                 children: [

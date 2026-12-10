@@ -15,11 +15,19 @@ class AppShell extends StatefulWidget {
     this.onComposePost,
     this.hasUnreadNotifications,
     this.hasUnreadMessages,
+    this.navigator,
+    this.navigatorKey,
+    this.onReturnHome,
   });
   final Map<AppTab, WidgetBuilder> builders;
   final Future<void> Function(BuildContext)? onComposePost;
   final ValueListenable<bool>? hasUnreadNotifications;
   final ValueListenable<bool>? hasUnreadMessages;
+
+  /// When supplied, the bar surrounds the entire authenticated route stack.
+  final Widget? navigator;
+  final GlobalKey<NavigatorState>? navigatorKey;
+  final Future<bool> Function()? onReturnHome;
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -29,6 +37,7 @@ class _AppShellState extends State<AppShell> {
   final _visited = <int>{0};
   final _pages = <AppTab, Widget>{};
   bool _composing = false;
+  bool _switching = false;
   static const _destinations = <AppTab?>[
     AppTab.feed,
     AppTab.questionBank,
@@ -43,7 +52,9 @@ class _AppShellState extends State<AppShell> {
     if (_composing || widget.onComposePost == null) return;
     setState(() => _composing = true);
     try {
-      await widget.onComposePost!(context);
+      final routeContext =
+          widget.navigatorKey?.currentState?.overlay?.context ?? context;
+      await widget.onComposePost!(routeContext);
     } finally {
       if (mounted) setState(() => _composing = false);
     }
@@ -63,10 +74,10 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _page(AppTab tab) => _pages.putIfAbsent(
+  Widget _page(AppTab tab, BuildContext pageContext) => _pages.putIfAbsent(
     tab,
     () =>
-        widget.builders[tab]?.call(context) ??
+        widget.builders[tab]?.call(pageContext) ??
         const AppEmptyState(message: 'Nội dung sẽ được hiển thị tại đây.'),
   );
   static const _labels = [
@@ -128,8 +139,7 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget _home(BuildContext context, {bool includeBar = false}) => Scaffold(
     extendBody: true,
     appBar:
         _selected == AppTab.notifications.index ||
@@ -166,91 +176,143 @@ class _AppShellState extends State<AppShell> {
             TickerMode(
               enabled: tab.index == _selected,
               child: tab == AppTab.feed
-                  ? _page(tab)
-                  : SafeArea(top: false, child: _page(tab)),
+                  ? _page(tab, context)
+                  : SafeArea(top: false, child: _page(tab, context)),
             ),
       ],
     ),
-    bottomNavigationBar: SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      child: AppGlassSurface(
-        child: LayoutBuilder(
-          builder: (context, constraints) => Stack(
-            children: [
-              AnimatedPositioned(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 340),
-                curve: Curves.easeOutCubic,
-                left:
-                    _destinations.indexOf(AppTab.values[_selected]) *
-                        constraints.maxWidth /
-                        7 +
-                    5,
-                top: 8,
-                width: constraints.maxWidth / 7 - 10,
-                height: 44,
-                child: IgnorePointer(
-                  child: AppGlassSurface(
-                    highlight: true,
-                    child: const SizedBox.expand(),
-                  ),
+    bottomNavigationBar: includeBar ? _bar(context) : null,
+  );
+
+  Future<void> _select(AppTab tab) async {
+    if (_switching || _composing) return;
+    _switching = true;
+    try {
+      if (widget.onReturnHome != null && !await widget.onReturnHome!()) return;
+      if (!mounted || tab.index == _selected) return;
+      setState(() {
+        _selected = tab.index;
+        _visited.add(tab.index);
+      });
+    } finally {
+      _switching = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.navigator == null) return _home(context, includeBar: true);
+    return Overlay.wrap(
+      child: _AppShellScope(
+        shell: this,
+        selected: _selected,
+        child: Scaffold(
+          extendBody: true,
+          body: widget.navigator,
+          bottomNavigationBar: _bar(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(BuildContext context) => SafeArea(
+    top: false,
+    minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+    child: AppGlassSurface(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            AnimatedPositioned(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 340),
+              curve: Curves.easeOutCubic,
+              left:
+                  _destinations.indexOf(AppTab.values[_selected]) *
+                      constraints.maxWidth /
+                      7 +
+                  5,
+              top: 8,
+              width: constraints.maxWidth / 7 - 10,
+              height: 44,
+              child: IgnorePointer(
+                child: AppGlassSurface(
+                  highlight: true,
+                  child: const SizedBox.expand(),
                 ),
               ),
-              NavigationBar(
-                backgroundColor: Colors.transparent,
-                height: 60,
-                animationDuration: Duration.zero,
-                selectedIndex: _destinations.indexOf(AppTab.values[_selected]),
-                onDestinationSelected: (index) {
-                  final tab = _destinations[index];
-                  if (tab == null) {
-                    _compose();
-                    return;
-                  }
-                  if (tab.index == _selected) return;
-                  setState(() {
-                    _selected = tab.index;
-                    _visited.add(tab.index);
-                  });
-                },
-                destinations: [
-                  for (final tab in _destinations)
-                    if (tab == null)
-                      NavigationDestination(
-                        enabled: !_composing && widget.onComposePost != null,
-                        icon: Container(
-                          width: 42,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            Icons.add_rounded,
-                            size: 29,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
+            ),
+            NavigationBar(
+              backgroundColor: Colors.transparent,
+              height: 60,
+              animationDuration: Duration.zero,
+              selectedIndex: _destinations.indexOf(AppTab.values[_selected]),
+              onDestinationSelected: (index) {
+                final tab = _destinations[index];
+                if (tab == null) {
+                  _compose();
+                  return;
+                }
+                _select(tab);
+              },
+              destinations: [
+                for (final tab in _destinations)
+                  if (tab == null)
+                    NavigationDestination(
+                      enabled: !_composing && widget.onComposePost != null,
+                      icon: Container(
+                        width: 42,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        label: 'Tạo bài viết',
-                        tooltip: 'Tạo bài viết',
-                      )
-                    else
-                      NavigationDestination(
-                        icon: _navigationIcon(tab, selected: false),
-                        selectedIcon: _navigationIcon(tab, selected: true),
-                        label: _labels[tab.index],
-                        tooltip: _labels[tab.index],
+                        child: Icon(
+                          Icons.add_rounded,
+                          size: 29,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
-                ],
-              ),
-            ],
-          ),
+                      label: 'Tạo bài viết',
+                      tooltip: 'Tạo bài viết',
+                    )
+                  else
+                    NavigationDestination(
+                      icon: _navigationIcon(tab, selected: false),
+                      selectedIcon: _navigationIcon(tab, selected: true),
+                      label: _labels[tab.index],
+                      tooltip: _labels[tab.index],
+                    ),
+              ],
+            ),
+          ],
         ),
       ),
     ),
   );
+}
+
+/// Home route stays below the persistent bar, so ordinary Navigator pushes
+/// (including feature-owned routes) keep the same navigation and unread badges.
+class AppShellHome extends StatelessWidget {
+  const AppShellHome({super.key});
+  @override
+  Widget build(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_AppShellScope>()!
+      .shell
+      ._home(context);
+}
+
+class _AppShellScope extends InheritedWidget {
+  const _AppShellScope({
+    required this.shell,
+    required this.selected,
+    required super.child,
+  });
+  final _AppShellState shell;
+  final int selected;
+  @override
+  bool updateShouldNotify(_AppShellScope oldWidget) => true;
 }

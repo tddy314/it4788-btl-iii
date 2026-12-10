@@ -88,6 +88,67 @@ void main() {
       home: child,
     ),
   );
+  testWidgets('Composer selects and restores friends visibility', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(const PostComposerScreen()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bạn bè').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn bè'), findsOneWidget);
+    final draft = await dependencies.drafts.read(userId: '7', name: 'post/new');
+    expect(draft?['visibility'], 'FRIENDS');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(host(const PostComposerScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn bè'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'Overlapping comment mutations reconcile latest total without replacing a confirmed like',
+    (tester) async {
+      adapter.respond = (r) async =>
+          response(200, r.path == 'posts/10' ? postJson() : pageJson([]));
+      await tester.pumpWidget(host(const PostDetailScreen(id: 10)));
+      await tester.pumpAndSettle();
+      final first = Completer<ResponseBody>();
+      final second = Completer<ResponseBody>();
+      var reads = 0;
+      adapter.respond = (r) async {
+        if (r.path == 'react') {
+          return response(200, {'my_reaction': 'LIKE', 'total_count': 8});
+        }
+        if (r.path == 'posts/10') {
+          ++reads;
+          if (reads == 2) return response(200, postJson());
+          return reads == 1 ? first.future : second.future;
+        }
+        return response(200, pageJson([]));
+      };
+      final comments = tester.widget<CommentsScreen>(
+        find.byType(CommentsScreen),
+      );
+      comments.onMutation!();
+      await tester.pumpAndSettle();
+      comments.onMutation!();
+      await tester.tap(find.byTooltip('Thích'));
+      await tester.pumpAndSettle();
+      first.complete(response(200, {...postJson(), 'comment_count': 1}));
+      await tester.pumpAndSettle();
+      expect(reads, 3);
+      second.complete(response(200, {...postJson(), 'comment_count': 2}));
+      await tester.pumpAndSettle();
+      final post = tester.widget<PostCard>(find.byType(PostCard)).post;
+      expect(post.commentCount, 2);
+      expect(post.reactCount, 8);
+      expect(post.liked, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   void small(WidgetTester tester) {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
@@ -670,6 +731,186 @@ void main() {
       expect(find.text('Phản hồi cuối'), findsNothing);
       expect(find.text('0'), findsOneWidget);
       expect(adapter.requests.where((r) => r.method == 'DELETE'), hasLength(1));
+    },
+  );
+
+  for (final lostResponse in [false, true]) {
+    testWidgets(
+      'Own comment detail can be deleted and disappears (lostResponse=$lostResponse)',
+      (tester) async {
+        var deleted = false;
+        final comment = {
+          'comment_id': 101,
+          'content': 'Bình luận của tôi',
+          'author': {'user_id': 7, 'full_name': 'Sinh viên'},
+        };
+        adapter.respond = (r) async {
+          if (r.method == 'DELETE') {
+            expect(r.path, 'comments/101');
+            deleted = true;
+            if (lostResponse) {
+              throw DioException(
+                requestOptions: r,
+                type: DioExceptionType.receiveTimeout,
+              );
+            }
+            return response(200, null);
+          }
+          return response(
+            200,
+            pageJson(
+              r.queryParameters['parent_comment_id'] == 101
+                  ? []
+                  : [
+                      deleted ? {'comment_id': 101, 'deleted': true} : comment,
+                    ],
+            ),
+          );
+        };
+        await tester.pumpWidget(
+          host(const CommentsScreen(postId: 10, threadedPages: true)),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bình luận của tôi'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CommentsScreen), findsOneWidget);
+        expect(
+          tester.widget<CommentsScreen>(find.byType(CommentsScreen)).parentId,
+          101,
+        );
+        expect(find.byTooltip('Xóa bình luận'), findsOneWidget);
+        await tester.tap(find.byTooltip('Xóa bình luận'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Xóa'));
+        await tester.pumpAndSettle();
+        if (lostResponse) {
+          expect(find.text('Bình luận của tôi'), findsOneWidget);
+          await tester.tap(find.byTooltip('Kiểm tra kết quả xóa'));
+          await tester.pumpAndSettle();
+        }
+        expect(
+          tester.widget<CommentsScreen>(find.byType(CommentsScreen)).parentId,
+          isNull,
+        );
+        expect(find.text('Bình luận của tôi'), findsNothing);
+        expect(find.text('Bình luận không còn hiển thị.'), findsNothing);
+        expect(find.text('Chưa có bình luận'), findsOneWidget);
+        expect(
+          adapter.requests.where((r) => r.method == 'DELETE'),
+          hasLength(1),
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  testWidgets(
+    'Other authors have no delete action on comment detail; deleted rows are hidden',
+    (tester) async {
+      adapter.respond = (r) async => response(
+        200,
+        pageJson(
+          r.queryParameters['parent_comment_id'] == 101
+              ? []
+              : [
+                  {'comment_id': 100, 'deleted': true},
+                  {
+                    'comment_id': 101,
+                    'content': 'Bình luận của bạn',
+                    'author': {'user_id': 8, 'full_name': 'Bạn học'},
+                  },
+                ],
+        ),
+      );
+      await tester.pumpWidget(
+        host(const CommentsScreen(postId: 10, threadedPages: true)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Bình luận không còn hiển thị.'), findsNothing);
+      expect(find.text('Người dùng'), findsNothing);
+      await tester.tap(find.text('Bình luận của bạn'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Xóa bình luận'), findsNothing);
+      expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Deleting a reply from its own page updates the parent counter and keeps other replies',
+    (tester) async {
+      var deleted = false;
+      adapter.respond = (r) async {
+        if (r.method == 'DELETE') {
+          deleted = true;
+          return response(200, null);
+        }
+        final parent = r.queryParameters['parent_comment_id'];
+        return response(
+          200,
+          pageJson(
+            parent == 102
+                ? []
+                : parent == 101
+                ? [
+                    deleted
+                        ? {'comment_id': 102, 'deleted': true}
+                        : {
+                            'comment_id': 102,
+                            'parent_comment_id': 101,
+                            'content': 'Phản hồi của tôi',
+                            'author': {'user_id': 7, 'full_name': 'Sinh viên'},
+                          },
+                    {
+                      'comment_id': 103,
+                      'parent_comment_id': 101,
+                      'content': 'Phản hồi còn lại',
+                      'author': {'user_id': 8, 'full_name': 'Bạn học'},
+                    },
+                  ]
+                : [
+                    {
+                      'comment_id': 101,
+                      'content': 'Bình luận gốc',
+                      'reply_count': deleted ? 1 : 2,
+                      'author': {'user_id': 8, 'full_name': 'Bạn học'},
+                    },
+                  ],
+          ),
+        );
+      };
+      await tester.pumpWidget(
+        host(const CommentsScreen(postId: 10, threadedPages: true)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bình luận gốc'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Phản hồi của tôi').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Xóa bình luận'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xóa'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CommentsScreen>(find.byType(CommentsScreen)).parentId,
+        101,
+      );
+      expect(find.text('Phản hồi của tôi'), findsNothing);
+      expect(find.text('Bình luận không còn hiển thị.'), findsNothing);
+      expect(find.text('Phản hồi còn lại'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('reply-103')),
+          matching: find.text('0'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('1'), findsOneWidget);
+      expect(adapter.requests.where((r) => r.method == 'DELETE'), hasLength(1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

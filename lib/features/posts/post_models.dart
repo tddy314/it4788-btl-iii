@@ -96,6 +96,21 @@ class PostMedia {
   };
 }
 
+enum PostVisibility {
+  public('PUBLIC', 'Công khai'),
+  friends('FRIENDS', 'Bạn bè'),
+  onlyMe('ONLY_ME', 'Chỉ mình tôi');
+
+  const PostVisibility(this.value, this.label);
+  final String value, label;
+  static PostVisibility? fromValue(String value) {
+    for (final mode in values) {
+      if (mode.value == value) return mode;
+    }
+    return null;
+  }
+}
+
 class Post {
   const Post({
     required this.id,
@@ -121,6 +136,11 @@ class Post {
   final List<PostMedia> media;
   final DateTime? createdAt, updatedAt;
   bool get liked => reaction == 'LIKE';
+  // FRIENDS access is checked by the authenticated server endpoint. This
+  // additional local guard never displays another user's ONLY_ME snapshot.
+  bool visibleTo(String? userId) =>
+      visibility != 'ONLY_ME' ||
+      (userId != null && author.id?.toString() == userId);
   factory Post.fromJson(Object? value) {
     final json = object(value);
     return Post(

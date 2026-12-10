@@ -7,6 +7,7 @@ import '../../core/errors/app_failure.dart';
 import 'package:flutter/services.dart';
 
 import 'lecturer_repository.dart';
+import 'exam_bank_stock.dart';
 import 'lecturer_resource.dart';
 import 'review_screen.dart';
 import 'lecturer_documents.dart';
@@ -341,7 +342,23 @@ class _GenerateExamScreenState extends State<GenerateExamScreen> {
               c['active_semester'] == true,
         ),
       )) {
-        throw const FormatException('Assignment changed');
+        throw const AppFailure(
+          FailureKind.rejected,
+          'Lớp học đã thay đổi. Vui lòng mở lại và chọn lớp.',
+          statusCode: 400,
+        );
+      }
+      final stock = lecturerObject(
+        await widget.repository.read(
+          'lecturer/exams/question-bank/$_subject/summary',
+        ),
+      );
+      if (!mounted || !widget.repository.lease.active) return;
+      setState(() => _stock = stock);
+      final shortage = examStockShortage(stock, int.parse(_count.text), ratios);
+      if (shortage != null) {
+        setState(() => _error = shortage);
+        return;
       }
       _uncertain = true;
       await _save();
@@ -444,9 +461,7 @@ class _GenerateExamScreenState extends State<GenerateExamScreen> {
                       if (_stock != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'Ngân hàng hiện có ${_stock!['total_questions'] ?? 0} câu đã duyệt và chốt.',
-                          ),
+                          child: Text(examStockDescription(_stock!)),
                         ),
                       TextFormField(
                         controller: _title,

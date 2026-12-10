@@ -45,7 +45,7 @@ Map<String, dynamic> profileJson([int id = 7]) => {
 Map<String, dynamic> statsJson([int id = 8, bool friend = false]) => {
   'user_id': id,
   'counts': {'friends_count': 1, 'followers_count': 2, 'following_count': 0},
-  'relationship_with_me': {
+  'relationship_with_me': <String, Object?>{
     'friend': friend,
     'following': false,
     'blocked': false,
@@ -253,6 +253,103 @@ void main() {
       isFalse,
     );
   });
+
+  test('Cancel rechecks sent direction and does not replay a lost successful DELETE', () async {
+    var pending = true;
+    adapter.respond = (request) async {
+      if (request.path.endsWith('relationship-stats')) {
+        final data = statsJson();
+        (data['relationship_with_me'] as Map)['friend_request_status'] = pending
+            ? 'PENDING'
+            : null;
+        return response(200, data);
+      }
+      if (request.path == RelationshipList.sent.path) {
+        return response(
+          200,
+          pageJson(
+            pending
+                ? [
+                    {
+                      'receiver': {'user_id': 8},
+                    },
+                  ]
+                : [],
+          ),
+        );
+      }
+      expect(request.method, 'DELETE');
+      expect(request.path, 'friendships/requests/sent/8');
+      pending = false;
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.receiveTimeout,
+      );
+    };
+    await expectLater(
+      social.change(SocialAction.cancelRequest, '8'),
+      throwsA(isA<AppFailure>()),
+    );
+    await social.change(SocialAction.cancelRequest, '8');
+    expect(adapter.requests.where((r) => r.method == 'DELETE'), hasLength(1));
+    adapter.requests.clear();
+    adapter.respond = (_) async => response(200, statsJson(8, true));
+    await social.change(SocialAction.cancelRequest, '8');
+    expect(adapter.requests.where((r) => r.method == 'DELETE'), isEmpty);
+  });
+
+  test(
+    'Pending direction follows pagination and keeps sent and received separate',
+    () async {
+      adapter.respond = (request) async {
+        if (request.path == RelationshipList.sent.path) {
+          return response(
+            200,
+            request.queryParameters['after'] == null
+                ? pageJson(
+                    [
+                      {
+                        'receiver': {'user_id': 9},
+                      },
+                    ],
+                    after: 90,
+                    next: true,
+                  )
+                : pageJson([
+                    {
+                      'receiver': {'user_id': 8},
+                    },
+                  ]),
+          );
+        }
+        return response(200, pageJson([]));
+      };
+      expect(
+        await social.pendingRequestDirection('8'),
+        FriendRequestDirection.sent,
+      );
+      expect(
+        adapter.requests.where((r) => r.path == RelationshipList.received.path),
+        isEmpty,
+      );
+      adapter.respond = (request) async => response(
+        200,
+        pageJson(
+          request.path == RelationshipList.received.path
+              ? [
+                  {
+                    'requester': {'user_id': 8},
+                  },
+                ]
+              : [],
+        ),
+      );
+      expect(
+        await social.pendingRequestDirection('8'),
+        FriendRequestDirection.received,
+      );
+    },
+  );
 
   test('Accept checks received list using requester ID; second attempt does not repeat POST', () async {
     var accepted = false;
@@ -467,6 +564,30 @@ void main() {
     expect(controller.items, isEmpty);
   });
 
+  test(
+    'Cancel cannot withdraw an incoming request or send writes offline',
+    () async {
+      adapter.respond = (request) async {
+        if (request.path.endsWith('relationship-stats')) {
+          final data = statsJson();
+          (data['relationship_with_me'] as Map)['friend_request_status'] =
+              'PENDING';
+          return response(200, data);
+        }
+        return response(200, pageJson([]));
+      };
+      await social.change(SocialAction.cancelRequest, '8');
+      expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
+      adapter.requests.clear();
+      connection.change(ConnectionStatus.offline);
+      await expectLater(
+        social.change(SocialAction.cancelRequest, '8'),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(adapter.requests, isEmpty);
+    },
+  );
+
   Widget host(Widget child, {double scale = 1}) => AppScope(
     dependencies: dependencies,
     child: MaterialApp(
@@ -479,6 +600,271 @@ void main() {
       home: child,
     ),
   );
+
+  testWidgets(
+    'Sender profile switches request to cancel and permits sending again after cancel',
+    (tester) async {
+      String? status;
+      adapter.respond = (request) async {
+        if (request.path.endsWith('relationship-stats')) {
+          final data = statsJson();
+          (data['relationship_with_me'] as Map)['friend_request_status'] =
+              status;
+          return response(200, data);
+        }
+        if (request.path == 'users/8') return response(200, profileJson(8));
+        if (request.path == 'users/me') return response(200, profileJson());
+        if (request.path == RelationshipList.sent.path) {
+          return response(
+            200,
+            pageJson(
+              status == 'PENDING'
+                  ? [
+                      {
+                        'receiver': {'user_id': 8},
+                      },
+                    ]
+                  : [],
+            ),
+          );
+        }
+        if (request.path == 'friendships/request') {
+          status = 'PENDING';
+          return response(200, {
+            'requester_id': 7,
+            'addressee_id': 8,
+            'status': status,
+          });
+        }
+        if (request.method == 'DELETE') {
+          expect(request.path, 'friendships/requests/sent/8');
+          status = null;
+          return response(200, null);
+        }
+        return response(200, pageJson([]));
+      };
+      await tester.pumpWidget(
+        host(ProfileScreen(changes: changes, userId: '8')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kết bạn'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hủy lời mời'), findsOneWidget);
+      expect(find.text('Xác nhận'), findsNothing);
+      await tester.tap(find.text('Hủy lời mời'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kết bạn'), findsOneWidget);
+      await tester.tap(find.text('Kết bạn'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hủy lời mời'), findsOneWidget);
+      expect(
+        adapter.requests.where((r) => r.path == 'friendships/request'),
+        hasLength(2),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('Recipient confirms the sender directly from their profile', (
+    tester,
+  ) async {
+    var accepted = false;
+    adapter.respond = (request) async {
+      if (request.path.endsWith('relationship-stats')) {
+        final data = statsJson(8, accepted);
+        (data['relationship_with_me'] as Map)['friend_request_status'] =
+            accepted ? 'ACCEPTED' : 'PENDING';
+        return response(200, data);
+      }
+      if (request.path == 'users/8') return response(200, profileJson(8));
+      if (request.path == RelationshipList.received.path) {
+        return response(
+          200,
+          pageJson([
+            {
+              'requester': {'user_id': 8},
+            },
+          ]),
+        );
+      }
+      if (request.path == 'friendships/accept') {
+        expect(request.data, {'requester_id': 8});
+        accepted = true;
+        return response(200, {
+          'requester_id': 8,
+          'addressee_id': 7,
+          'status': 'ACCEPTED',
+        });
+      }
+      return response(200, pageJson([]));
+    };
+    await tester.pumpWidget(host(ProfileScreen(changes: changes, userId: '8')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy lời mời'), findsNothing);
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy kết bạn'), findsOneWidget);
+    expect(find.text('Xác nhận'), findsNothing);
+    expect(adapter.requests.where((r) => r.method == 'DELETE'), isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Unknown pending direction does not enable cancel or confirm', (
+    tester,
+  ) async {
+    adapter.respond = (request) async {
+      if (request.path == 'users/8') return response(200, profileJson(8));
+      if (request.path.endsWith('relationship-stats')) {
+        final data = statsJson();
+        (data['relationship_with_me'] as Map)['friend_request_status'] =
+            'PENDING';
+        return response(200, data);
+      }
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.receiveTimeout,
+      );
+    };
+    await tester.pumpWidget(host(ProfileScreen(changes: changes, userId: '8')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy lời mời'), findsNothing);
+    expect(find.text('Xác nhận'), findsNothing);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.ancestor(
+              of: find.text('Lời mời kết bạn'),
+              matching: find.byType(OutlinedButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test(
+    'Other user proposal sessions are rejected before any API call',
+    () async {
+      await expectLater(
+        profile.content('8', sessions: true),
+        throwsA(
+          isA<AppFailure>().having(
+            (e) => e.kind,
+            'kind',
+            FailureKind.forbidden,
+          ),
+        ),
+      );
+      expect(adapter.requests, isEmpty);
+      adapter.respond = (_) async => response(200, {
+        'contents': [],
+        'pagination': {'has_next': false},
+      });
+      expect((await profile.content('7', sessions: true)).items, isEmpty);
+      expect(adapter.requests.single.path, 'users/7/sessions');
+    },
+  );
+
+  test(
+    'Relationship totals come from API and cap only their displayed value',
+    () async {
+      expect(socialCountLabel(0), '0');
+      expect(socialCountLabel(99), '99');
+      expect(socialCountLabel(100), '99+');
+      expect(socialCountLabel(null), '—');
+      adapter.respond = (request) async => response(200, {
+        ...pageJson(
+          [
+            {'user_id': 8, 'full_name': 'Bình'},
+          ],
+          next: true,
+          after: 10,
+        ),
+        'total_friends': 150,
+      });
+      final list = SocialListController<SocialPerson>(
+        lease: social.lease,
+        fetch: (after) => social.people(RelationshipList.friends, after: after),
+        idOf: (p) => p.id,
+      );
+      await list.load();
+      expect(list.items, hasLength(1));
+      expect(list.totalCount, 150);
+      connection.change(ConnectionStatus.offline);
+      await list.load();
+      expect(list.totalCount, 150);
+      list.clear();
+      expect(list.totalCount, isNull);
+      list.dispose();
+    },
+  );
+
+  testWidgets(
+    'Counts on friend and invitation tabs refresh together and survive offline',
+    (tester) async {
+      var phase = 0;
+      adapter.respond = (request) async {
+        final key = request.path.endsWith('/received')
+            ? 'total_pending'
+            : request.path.endsWith('/sent')
+            ? 'total_sent'
+            : 'total_friends';
+        final totals = phase == 0
+            ? {'total_friends': 120, 'total_pending': 2, 'total_sent': 99}
+            : {'total_friends': 99, 'total_pending': 100, 'total_sent': 0};
+        return response(200, {...pageJson([]), key: totals[key]});
+      };
+      await tester.pumpWidget(host(RelationshipsScreen(changes: changes)));
+      await tester.pumpAndSettle();
+      expect(find.text('Bạn bè (99+)'), findsOneWidget);
+      expect(find.text('Lời mời nhận (2)'), findsOneWidget);
+      expect(find.text('Lời mời gửi (99)'), findsOneWidget);
+      phase = 1;
+      changes.invalidate();
+      await tester.pumpAndSettle();
+      expect(find.text('Bạn bè (99)'), findsOneWidget);
+      expect(find.text('Lời mời nhận (99+)'), findsOneWidget);
+      expect(find.text('Lời mời gửi (0)'), findsOneWidget);
+      connection.change(ConnectionStatus.offline);
+      changes.invalidate();
+      await tester.pumpAndSettle();
+      expect(find.text('Bạn bè (99)'), findsOneWidget);
+      expect(find.text('Lời mời nhận (99+)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('Own student profile keeps proposals and caps friend count', (
+    tester,
+  ) async {
+    adapter.respond = (request) async =>
+        request.path.endsWith('relationship-stats')
+        ? response(200, {
+            ...statsJson(7),
+            'counts': {
+              'friends_count': 100,
+              'followers_count': 2,
+              'following_count': 0,
+            },
+          })
+        : response(200, profileJson());
+    await tester.pumpWidget(host(ProfileScreen(changes: changes)));
+    await tester.pumpAndSettle();
+    expect(find.text('99+ bạn bè'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Phiên đề xuất'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Phiên đề xuất'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'Profile avatar and cover reuse the full-screen zoomable media viewer',
@@ -524,6 +910,12 @@ void main() {
       expect(find.textContaining('private@'), findsNothing);
       expect(find.textContaining('private-code'), findsNothing);
       expect(find.text('Kết bạn'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Bài viết'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Phiên đề xuất'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

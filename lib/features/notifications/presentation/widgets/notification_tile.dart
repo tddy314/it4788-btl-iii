@@ -143,7 +143,9 @@ class NotificationTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _formatRelativeTime(notification.createdAt),
+                      notification.dateLabel == null
+                          ? _formatRelativeTime(notification.createdAt)
+                          : '${notification.dateLabel}: ${_formatRelativeTime(notification.createdAt)}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: isUnread
                             ? theme.colorScheme.primary

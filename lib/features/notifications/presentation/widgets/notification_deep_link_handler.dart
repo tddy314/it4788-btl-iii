@@ -4,6 +4,7 @@ import '../../../profile/profile_models.dart';
 import '../../../question_bank/question_bank_tab.dart';
 import '../../models/notification_item.dart';
 import 'session_notification_screen.dart';
+import 'lecturer_session_notification_screen.dart';
 
 class NotificationDeepLinkHandler {
   static final _opening = Expando<bool>();
@@ -22,6 +23,18 @@ class NotificationDeepLinkHandler {
     _opening[navigator] = true;
     try {
       switch (target.type.toUpperCase()) {
+        case 'LECTURER_SESSION':
+          if (!item.isSupplemental) {
+            _unavailable(context);
+            return;
+          }
+          await navigator.push(
+            MaterialPageRoute<void>(
+              builder: (_) => LecturerSessionNotificationScreen(
+                sessionId: int.parse(target.id),
+              ),
+            ),
+          );
         case 'CHAT':
         case 'MESSAGE':
         case 'CONVERSATION':

@@ -26,6 +26,7 @@ class NotificationSession extends ChangeNotifier
   String? _userId;
   late ConnectionStatus _connection;
   bool _disposed = false, _initializing = false, _foreground = true;
+  bool _refreshPending = false;
   int _generation = 0;
 
   NotificationController? get controller => _controller;
@@ -39,6 +40,7 @@ class NotificationSession extends ChangeNotifier
     final userId = dependencies.session.tokens?.userId;
     if (_disposed || userId == _userId) return;
     final generation = ++_generation;
+    _refreshPending = false;
     _controller?.removeListener(_changed);
     _controller?.dispose();
     _controller = null;
@@ -61,7 +63,13 @@ class NotificationSession extends ChangeNotifier
       controller.addListener(_changed);
       unawaited(
         controller.initialize().whenComplete(() {
-          if (!_disposed && generation == _generation) _initializing = false;
+          if (!_disposed && generation == _generation) {
+            _initializing = false;
+            if (_refreshPending) {
+              _refreshPending = false;
+              unawaited(refresh());
+            }
+          }
         }),
       );
     }
@@ -73,7 +81,11 @@ class NotificationSession extends ChangeNotifier
   }
 
   Future<void> refresh() async {
-    if (_disposed || _initializing || !_foreground) return;
+    if (_disposed || !_foreground) return;
+    if (_initializing) {
+      _refreshPending = true;
+      return;
+    }
     await _controller?.refresh();
   }
 
