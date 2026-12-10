@@ -237,7 +237,7 @@ class ApiClient {
       ),
       final int value when value >= 500 => (
         FailureKind.server,
-        'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.',
+        'Có lỗi xảy ra. Vui lòng thử lại sau.',
       ),
       _ => (
         FailureKind.rejected,

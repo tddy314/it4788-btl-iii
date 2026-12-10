@@ -82,7 +82,7 @@ class AuthController extends ChangeNotifier {
       // Vẫn cho logout cục bộ khi offline; không tuyên bố server đã thu hồi.
     }
     try {
-      message = serverConfirmed ? null : 'Đã đăng xuất trên máy này. Chưa xác nhận được thu hồi phiên trên máy chủ.';
+      message = serverConfirmed ? null : 'Đã đăng xuất trên thiết bị này.';
       await session.clear();
     } catch (_) {
       message = 'Không thể xóa phiên đã lưu. Hãy thử đăng xuất lại trước khi đóng ứng dụng.';

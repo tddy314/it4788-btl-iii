@@ -19,11 +19,7 @@ class AppButton extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (isLoading) ...[
-          const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
+          const Icon(Icons.hourglass_empty_rounded, size: 18),
           const SizedBox(width: 8),
         ] else if (icon != null) ...[
           Icon(icon),

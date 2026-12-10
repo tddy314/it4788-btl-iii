@@ -14,6 +14,7 @@ import 'question_bank_routes.dart';
 import 'question_bank_widgets.dart';
 import 'question_image_service.dart';
 import 'question_models.dart';
+import 'course_class_picker.dart';
 import 'question_validation.dart';
 
 /// Soạn bộ câu hỏi mới hoặc sửa phiên còn Chờ duyệt.
@@ -80,7 +81,7 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
           result: true,
         );
       case ProposalFoundExisting(:final sessionId):
-        _snack('Lần gửi trước đã được máy chủ ghi nhận. Đã mở đề xuất đó.');
+        _snack('Thành công');
         await navigator.pushReplacementNamed(
           QuestionBankRoutes.submission,
           arguments: sessionId,
@@ -128,8 +129,7 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
         title: const Text('Bỏ bản nháp?'),
         content: Text(
           controller.hasPendingVerification
-              ? 'Lần gửi trước chưa được xác nhận và có thể đã được máy chủ ghi nhận. '
-                    'Hãy kiểm tra mục "Đề xuất của tôi" trước khi bỏ bản nháp.'
+              ? 'Hãy kiểm tra mục "Đề xuất của tôi" trước khi bỏ nháp.'
               : 'Nội dung đang soạn và ảnh chưa gửi sẽ bị xóa khỏi máy.',
         ),
         actions: [
@@ -148,6 +148,10 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
   }
 
   Future<void> _removeQuestion(QuestionDraft question) async {
+    if (_controller!.draft.questions.length <=
+        QuestionValidation.minQuestions) {
+      return;
+    }
     final hasContent =
         question.content.trim().isNotEmpty ||
         question.options.any((o) => o.text.trim().isNotEmpty) ||
@@ -184,7 +188,7 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
         canPop: !controller.busy,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && controller.busy) {
-            _snack('Đang gửi, vui lòng đợi kết quả từ máy chủ.');
+            _snack('Đang gửi…');
           }
         },
         child: Scaffold(
@@ -203,7 +207,7 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
           ),
           body: SafeArea(
             child: !controller.ready
-                ? const AppLoadingState(message: 'Đang mở bản nháp…')
+                ? const AppLoadingState(message: 'Đang tải…')
                 : KeyedSubtree(
                     // Bản nháp bị thay (bỏ nháp) thì dựng lại toàn bộ ô nhập.
                     key: ObjectKey(controller.draft),
@@ -284,7 +288,7 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
             style: text.titleMedium,
           ),
           Text(
-            'Cần tối thiểu ${QuestionValidation.minQuestions} câu. Nguồn câu hỏi '
+            'Mỗi lần gửi từ ${QuestionValidation.minQuestions} đến ${QuestionValidation.maxQuestions} câu. Nguồn câu hỏi '
             'được khai báo trung thực và không hiển thị với giảng viên.',
             style: text.bodySmall,
           ),
@@ -306,12 +310,19 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
                 question: draft.questions[i],
                 controller: c,
                 enabled: enabled,
-                onRemove: () => _removeQuestion(draft.questions[i]),
+                onRemove:
+                    draft.questions.length > QuestionValidation.minQuestions
+                    ? () => _removeQuestion(draft.questions[i])
+                    : null,
               ),
             ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: enabled ? c.addQuestion : null,
+            onPressed:
+                enabled &&
+                    draft.questions.length < QuestionValidation.maxQuestions
+                ? c.addQuestion
+                : null,
             icon: const Icon(Icons.add),
             label: const Text('Thêm câu hỏi'),
           ),
@@ -371,17 +382,7 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
           }
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                SizedBox(width: 12),
-                Text('Đang tải lớp học phần…'),
-              ],
-            ),
+            child: Row(children: [Text('Đang tải…')]),
           );
         }
         if (classes.isEmpty) {
@@ -398,34 +399,12 @@ class _ProposalComposerScreenState extends State<ProposalComposerScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<int>(
-              key: ValueKey('class-$selected-${classes.length}'),
-              initialValue: known ? selected : null,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: 'Lớp học phần *',
-                errorText: c.errors['class'],
-              ),
-              items: [
-                for (final option in classes)
-                  DropdownMenuItem(
-                    value: option.courseClassId,
-                    enabled: option.canPropose,
-                    child: Text(
-                      option.canPropose
-                          ? option.label
-                          : '${option.label} (đã kết thúc)',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: c.busy
-                  ? null
-                  : (id) {
-                      for (final option in classes) {
-                        if (option.courseClassId == id) c.selectClass(option);
-                      }
-                    },
+            CourseClassPicker(
+              options: classes,
+              value: known ? draft.courseClass : null,
+              enabled: !c.busy,
+              errorText: c.errors['class'],
+              onSelected: c.selectClass,
             ),
             if (noneOpen)
               const QbNotice(
@@ -453,7 +432,7 @@ class _QuestionEditor extends StatelessWidget {
   final QuestionDraft question;
   final ProposalComposerController controller;
   final bool enabled;
-  final VoidCallback onRemove;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -611,22 +590,27 @@ class _QuestionEditor extends StatelessWidget {
             const SizedBox(height: 12),
             Text('Mức tự tin của bạn (0–4) *', style: text.titleSmall),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
+            DropdownButtonFormField<int>(
+              key: ValueKey('$key-confidence-${question.confidence}'),
+              initialValue: question.confidence,
+              isExpanded: true,
+              decoration: const InputDecoration(hintText: 'Chọn mức độ tự tin'),
+              items: [
                 for (var v = 0; v <= 4; v++)
-                  ChoiceChip(
-                    label: Text('$v · ${confidenceLabels[v]}'),
-                    selected: question.confidence == v,
-                    onSelected: enabled
-                        ? (_) {
-                            question.confidence = v;
-                            c.changed(rebuild: true);
-                          }
-                        : null,
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(
+                      '$v · ${confidenceLabels[v]}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
+              onChanged: enabled
+                  ? (value) {
+                      question.confidence = value;
+                      c.changed(rebuild: true);
+                    }
+                  : null,
             ),
             errorLine(errors['$key.confidence']),
           ],

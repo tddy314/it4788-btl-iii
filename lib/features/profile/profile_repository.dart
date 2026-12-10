@@ -39,7 +39,7 @@ class ProfileRepository {
     if (changes.entries.any((entry) => saved.text(entry.key) != entry.value)) {
       throw const AppFailure(
         FailureKind.invalidData,
-        'Máy chủ chưa trả về đầy đủ thay đổi. Hãy tải lại hồ sơ để kiểm tra trước khi lưu tiếp.',
+        'Chưa cập nhật đầy đủ hồ sơ. Hãy tải lại để kiểm tra.',
       );
     }
     return saved;
@@ -51,6 +51,12 @@ class ProfileRepository {
     int? after,
   }) async {
     socialId(id);
+    if (sessions && id != social.lease.userId) {
+      throw const AppFailure(
+        FailureKind.forbidden,
+        'Không thể xem đề xuất của người khác.',
+      );
+    }
     if (id != social.lease.userId) {
       final relation = await social.stats(id);
       if (relation.blocked != false) {

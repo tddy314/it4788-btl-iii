@@ -31,7 +31,7 @@ class CachedResourceView<T> extends StatelessWidget {
       }
       return Column(
         children: [
-          if (controller.isLoading) const LinearProgressIndicator(),
+          if (controller.isLoading) const AppLoadingLine(),
           if (controller.failure != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

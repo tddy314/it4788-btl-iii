@@ -1,3 +1,5 @@
+import '../../core/widgets/app_filter_chip.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -52,6 +54,13 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
     _revision = widget.changes.revision;
     widget.changes.addListener(_changed);
     _list(_selected);
+    for (final kind in [
+      RelationshipList.friends,
+      RelationshipList.received,
+      RelationshipList.sent,
+    ]) {
+      _list(kind);
+    }
   }
 
   SocialListController<SocialPerson> _list(RelationshipList kind) =>
@@ -78,10 +87,20 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
               widget.changes.lastBlockedUserId == null,
         );
       }
-      unawaited(_list(_selected).load());
+      unawaited(_refresh());
     }
     setState(() {});
   }
+
+  Future<void> _refresh() => Future.wait([
+    for (final kind in {
+      _selected,
+      RelationshipList.friends,
+      RelationshipList.received,
+      RelationshipList.sent,
+    })
+      _list(kind).load(),
+  ]);
 
   Future<void> _act(SocialAction action, SocialPerson person) async {
     if (widget.changes.busy) return;
@@ -102,7 +121,7 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
         unblockedUserId: action == SocialAction.unblock ? person.id : null,
       );
       if (mounted && _repository.lease.active && done) {
-        setState(() => _message = 'Đã đối soát và cập nhật quan hệ.');
+        setState(() => _message = 'Thành công');
       }
     } catch (error) {
       if (mounted && _repository.lease.active) {
@@ -140,26 +159,38 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
             ),
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              for (final kind in RelationshipList.values)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(kind.label),
-                    selected: _selected == kind,
-                    onSelected: (_) => setState(() {
-                      _selected = kind;
-                      _message = null;
-                      final next = _list(kind);
-                      if (!next.loaded) unawaited(next.load());
-                    }),
+        ListenableBuilder(
+          listenable: Listenable.merge(_lists.values.toList()),
+          builder: (context, _) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                for (final kind in RelationshipList.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: AppFilterChip(
+                      label: Text(
+                        _lists[kind]?.totalCount == null ||
+                                ![
+                                  RelationshipList.friends,
+                                  RelationshipList.received,
+                                  RelationshipList.sent,
+                                ].contains(kind)
+                            ? kind.label
+                            : '${kind.label} (${socialCountLabel(_lists[kind]!.totalCount)})',
+                      ),
+                      selected: _selected == kind,
+                      onSelected: (_) => setState(() {
+                        _selected = kind;
+                        _message = null;
+                        final next = _list(kind);
+                        if (!next.loaded) unawaited(next.load());
+                      }),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -175,10 +206,10 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
                   onRetry: () => list.load(),
                 );
               }
-              return RefreshIndicator(
-                onRefresh: () => list.load(),
+              return RefreshIndicator.noSpinner(
+                onRefresh: _refresh,
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.zero,
                   physics: const AlwaysScrollableScrollPhysics(),
                   children: [
                     if (_message != null) SocialNotice(message: _message!),
@@ -187,7 +218,7 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
                         message: list.failure!.message,
                         onRetry: () => list.load(),
                       ),
-                    if (list.loading) const LinearProgressIndicator(),
+                    if (list.loading) const AppLoadingLine(),
                     if (_selected == RelationshipList.sent)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 12),

@@ -11,13 +11,21 @@ class ChatMessageBubble extends StatelessWidget {
     required this.message,
     required this.currentUserId,
     required this.onRetry,
+    this.showAvatar = true,
+    this.showTime = true,
+    this.showStatus = true,
+    this.groupedWithOlder = false,
+    this.groupedWithNewer = false,
   });
 
   final ChatMessage message;
   final String currentUserId;
   final VoidCallback onRetry;
+  final bool showAvatar, showTime, showStatus;
+  final bool groupedWithOlder, groupedWithNewer;
 
   String _formatTime(DateTime time) {
+    time = time.toLocal();
     final hour = time.hour.toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
     return '$hour:$minute';
@@ -72,7 +80,7 @@ class ChatMessageBubble extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: EdgeInsets.fromLTRB(12, groupedWithOlder ? 2 : 10, 12, 2),
       child: Row(
         mainAxisAlignment: isMine
             ? MainAxisAlignment.end
@@ -80,69 +88,85 @@ class ChatMessageBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isMine) ...[
-            AppAvatar(
-              imageUrl: message.avatarUrl,
-              name: message.senderName,
-              size: 28,
-            ),
+            if (showAvatar)
+              AppAvatar(
+                imageUrl: message.avatarUrl,
+                name: message.senderName,
+                size: 28,
+              )
+            else
+              const SizedBox(width: 28),
             const SizedBox(width: 8),
           ],
 
           Flexible(
-            child: Column(
-              crossAxisAlignment: isMine
-                  ? CrossAxisAlignment.end
-                  : CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: message.messageType == MessageType.image
-                      ? const EdgeInsets.all(4)
-                      : const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                  decoration: BoxDecoration(
-                    color: isMine
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.only(
-                      topLeft: const Radius.circular(16),
-                      topRight: const Radius.circular(16),
-                      bottomLeft: Radius.circular(isMine ? 16 : 4),
-                      bottomRight: Radius.circular(isMine ? 4 : 16),
-                    ),
-                  ),
-                  child: message.messageType == MessageType.image
-                      ? _buildImageContent(context)
-                      : Text(
-                          message.content,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: isMine
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onSurface,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.76,
+              ),
+              child: Column(
+                crossAxisAlignment: isMine
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: message.messageType == MessageType.image
+                        ? const EdgeInsets.all(4)
+                        : const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
                           ),
+                    decoration: BoxDecoration(
+                      color: isMine
+                          ? theme.colorScheme.onSurface
+                          : theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.only(
+                        topLeft: Radius.circular(
+                          !isMine && groupedWithOlder ? 6 : 22,
                         ),
-                ),
-                const SizedBox(height: 2),
-
-                // Trạng thái tin nhắn & Thời gian
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _formatTime(message.createdAt),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.outline,
-                        fontSize: 10,
+                        topRight: Radius.circular(
+                          isMine && groupedWithOlder ? 6 : 22,
+                        ),
+                        bottomLeft: Radius.circular(
+                          !isMine && groupedWithNewer ? 6 : 22,
+                        ),
+                        bottomRight: Radius.circular(
+                          isMine && groupedWithNewer ? 6 : 22,
+                        ),
                       ),
                     ),
-                    if (isMine) ...[
-                      const SizedBox(width: 4),
-                      _buildStatusIcon(context),
+                    child: message.messageType == MessageType.image
+                        ? _buildImageContent(context)
+                        : Text(
+                            message.content,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: isMine
+                                  ? theme.colorScheme.surface
+                                  : theme.colorScheme.onSurface,
+                            ),
+                          ),
+                  ),
+                  if (showTime || showStatus) const SizedBox(height: 3),
+
+                  // Trạng thái tin nhắn & Thời gian
+                  Wrap(
+                    alignment: isMine ? WrapAlignment.end : WrapAlignment.start,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    children: [
+                      if (showTime)
+                        Text(
+                          _formatTime(message.createdAt),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 10,
+                          ),
+                        ),
+                      if (isMine && showStatus) ...[_buildStatusIcon(context)],
                     ],
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -213,52 +237,29 @@ class ChatMessageBubble extends StatelessWidget {
 
   Widget _buildStatusIcon(BuildContext context) {
     return switch (message.status) {
-      MessageStatus.unconfirmed => GestureDetector(
-        onTap: onRetry,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.help_outline,
-              size: 13,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(width: 2),
-            Text(
-              'Chưa xác nhận · Kiểm tra',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ],
+      MessageStatus.unconfirmed => Tooltip(
+        message: 'Chưa gửi được',
+        child: TextButton.icon(
+          onPressed: onRetry,
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            textStyle: Theme.of(context).textTheme.labelSmall,
+          ),
+          icon: const Icon(Icons.help_outline, size: 13),
+          label: const Text('Chưa gửi được'),
         ),
       ),
-      MessageStatus.sending => const SizedBox(
-        width: 10,
-        height: 10,
-        child: CircularProgressIndicator(strokeWidth: 1.5),
-      ),
-      MessageStatus.sent => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            message.isRead ? Icons.done_all_rounded : Icons.done_rounded,
-            size: 13,
-            color: message.isRead
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.outline,
-          ),
-          if (message.isRead) ...[
-            const SizedBox(width: 2),
-            Text(
-              'Đã xem',
-              style: TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-          ],
-        ],
-      ),
+      MessageStatus.sending => const Icon(Icons.schedule_rounded, size: 12),
+      MessageStatus.sent =>
+        message.isRead
+            ? Text(
+                'Đã xem',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+            : const SizedBox.shrink(),
       MessageStatus.failed => GestureDetector(
         onTap: onRetry,
         child: Row(
@@ -271,7 +272,7 @@ class ChatMessageBubble extends StatelessWidget {
             ),
             const SizedBox(width: 2),
             Text(
-              'Thử lại',
+              'Chưa gửi được',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.error,
                 fontSize: 10,

@@ -10,6 +10,21 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sqb.lecturer_documents")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "open") {
+                    result.notImplemented()
+                } else {
+                    try {
+                        val uri = android.net.Uri.parse(call.argument<String>("url") ?: "")
+                        require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null)
+                        startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                        result.success(null)
+                    } catch (_: Exception) {
+                        result.error("DOCUMENT_OPEN", "Không mở được tài liệu.", null)
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sqb.notification_sounds")
             .setMethodCallHandler { call, result ->
                 if (call.method != "uri") {

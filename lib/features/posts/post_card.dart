@@ -5,9 +5,13 @@ import '../../core/errors/app_failure.dart';
 import '../../core/network/connection_monitor.dart';
 import '../../core/widgets/app_network_image.dart';
 import 'media_viewer.dart';
-import 'comments_sheet.dart';
+import 'post_detail_screen.dart';
+import 'comments_screen.dart';
+import 'comment_preview.dart';
 import 'post_models.dart';
+import 'post_author_link.dart';
 import 'posts_repository.dart';
+import 'post_comment_icon.dart';
 
 class PostCard extends StatefulWidget {
   const PostCard({
@@ -17,6 +21,7 @@ class PostCard extends StatefulWidget {
     required this.onChanged,
     required this.onUnavailable,
     this.onOpen,
+    this.onAction,
     this.onComments,
     this.expanded = false,
   });
@@ -25,28 +30,125 @@ class PostCard extends StatefulWidget {
   final ValueChanged<Post> onChanged;
   final VoidCallback onUnavailable;
   final VoidCallback? onOpen, onComments;
+  final ValueChanged<String>? onAction;
   final bool expanded;
   @override
   State<PostCard> createState() => _PostCardState();
 }
 
 class _PostCardState extends State<PostCard> {
+  static const _likedColor = Color(0xFFEF3340);
   late Post _post = widget.post;
   late bool _expanded = widget.expanded;
   bool _busy = false, _reconcile = false;
   bool? _pendingLike;
   int _likeEpoch = 0;
-  PersistentBottomSheetController? _commentsSheet;
+  bool _openingComments = false;
+  int _commentPreviewRevision = 0;
+  bool _readingComments = false, _readCommentsAgain = false;
   final _cancel = CancelToken();
+  String? _measuredContent;
+  TextStyle? _measuredStyle;
+  TextScaler? _measuredScaler;
+  TextDirection? _measuredDirection;
+  double? _measuredWidth;
+  bool _textClipped = false;
+
+  bool _needsExpansion(double width, TextStyle? style) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    if (_measuredContent != _post.content ||
+        _measuredWidth != width ||
+        _measuredStyle != style ||
+        _measuredScaler != scaler ||
+        _measuredDirection != direction) {
+      final painter = TextPainter(
+        text: TextSpan(text: _post.content, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 5,
+        ellipsis: '…',
+      )..layout(maxWidth: width);
+      _textClipped = painter.didExceedMaxLines;
+      painter.dispose();
+      _measuredContent = _post.content;
+      _measuredWidth = width;
+      _measuredStyle = style;
+      _measuredScaler = scaler;
+      _measuredDirection = direction;
+    }
+    return _textClipped;
+  }
+
+  Widget _mediaTile(int index) {
+    final media = _post.media[index];
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: InkWell(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      MediaViewer(media: _post.media, initial: index),
+                ),
+              ),
+              child: media.isVideo
+                  ? Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (media.thumbnail?.isNotEmpty == true)
+                          AppNetworkImage(
+                            url: media.thumbnail,
+                            memCacheWidth: 1080,
+                          ),
+                        const Center(
+                          child: Chip(
+                            avatar: Icon(Icons.play_arrow_rounded),
+                            label: Text('Xem video'),
+                          ),
+                        ),
+                      ],
+                    )
+                  : media.type == 'IMAGE'
+                  ? AppNetworkImage(
+                      url: media.url,
+                      memCacheWidth: 1080,
+                      semanticLabel: 'Ảnh ${index + 1} trong bài viết',
+                    )
+                  : const Center(child: Text('Loại tệp chưa được hỗ trợ')),
+            ),
+          ),
+        ),
+        if (index == 3 && _post.media.length > 4)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '+${_post.media.length - 4}',
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   void didUpdateWidget(PostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.post.id != widget.post.id) {
-      final sheet = _commentsSheet;
-      _commentsSheet = null;
-      if (sheet != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => sheet.close());
-      }
+      _openingComments = false;
       ++_likeEpoch;
       _busy = false;
       _reconcile = false;
@@ -57,10 +159,6 @@ class _PostCardState extends State<PostCard> {
 
   @override
   void dispose() {
-    final sheet = _commentsSheet;
-    if (sheet != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => sheet.close());
-    }
     _cancel.cancel();
     super.dispose();
   }
@@ -121,7 +219,7 @@ class _PostCardState extends State<PostCard> {
         SnackBar(
           content: Text(
             _reconcile
-                ? 'Chưa rõ kết quả. Bấm “Kiểm tra lượt thích” để lấy trạng thái từ server.'
+                ? 'Chưa rõ kết quả. Bấm “Kiểm tra lượt thích”.'
                 : error.message,
           ),
         ),
@@ -137,17 +235,63 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _comments() async {
-    if (_commentsSheet != null) return;
+    if (_openingComments) return;
+    _openingComments = true;
     final postId = _post.id;
-    final sheet = _commentsSheet = showPostComments(context, postId: postId);
-    await sheet.closed;
-    if (identical(_commentsSheet, sheet)) _commentsSheet = null;
+    final user = widget.repository.api.session.tokens?.userId;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PostDetailScreen(
+          id: postId,
+          initial: _post,
+          onChanged: (post) {
+            if (!mounted ||
+                _post.id != postId ||
+                widget.repository.api.session.tokens?.userId != user) {
+              return;
+            }
+            setState(() => _post = post);
+            widget.onChanged(post);
+          },
+          onUnavailable: widget.onUnavailable,
+          onCommentDeleted: (_) {
+            if (mounted) setState(() => _commentPreviewRevision++);
+          },
+        ),
+      ),
+    );
+    _openingComments = false;
     if (!mounted || _post.id != postId) return;
+    await _refreshCommentCount();
+  }
+
+  Future<void> _refreshCommentCount() async {
+    if (_readingComments) {
+      _readCommentsAgain = true;
+      return;
+    }
+    _readingComments = true;
+    final id = _post.id;
+    final user = widget.repository.api.session.tokens?.userId;
+    bool current() =>
+        mounted &&
+        _post.id == id &&
+        widget.repository.api.session.tokens?.userId == user;
     try {
-      final latest = await widget.repository.get(_post.id, cancel: _cancel);
-      if (mounted) widget.onChanged(latest);
-    } on AppFailure catch (error) {
-      if (mounted && accessRevoked(error)) widget.onUnavailable();
+      do {
+        _readCommentsAgain = false;
+        try {
+          final latest = await widget.repository.get(id, cancel: _cancel);
+          if (!current()) return;
+          // A count refresh must not overwrite a concurrent Like confirmation.
+          setState(() => _post = _post.withCommentCount(latest.commentCount));
+          widget.onChanged(_post);
+        } on AppFailure catch (error) {
+          if (current() && accessRevoked(error)) widget.onUnavailable();
+        }
+      } while (_readCommentsAgain && current());
+    } finally {
+      _readingComments = false;
     }
   }
 
@@ -163,181 +307,335 @@ class _PostCardState extends State<PostCard> {
                     ? 1
                     : -1))
             .clamp(0, _post.reactCount + 1);
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
-              onTap: widget.onOpen,
-              child: Row(
-                children: [
-                  AppAvatar(
-                    imageUrl: _post.author.avatar,
-                    name: _post.author.name,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _post.author.name.isEmpty
-                              ? 'Người dùng'
-                              : _post.author.name,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        Text(
-                          '${postTime(_post.createdAt)}${_post.visibility == 'PUBLIC' ? ' · Công khai' : ''}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
+    return GestureDetector(
+      onTap: widget.onOpen,
+      behavior: HitTestBehavior.translucent,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PostAuthorLink(
+                author: _post.author,
+                child: SizedBox(
+                  width: 44,
+                  height: 48,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: AppAvatar(
+                      imageUrl: _post.author.avatar,
+                      name: _post.author.name,
+                      size: 36,
                     ),
                   ),
-                  if (widget.onOpen != null)
-                    IconButton(
-                      tooltip: 'Chi tiết bài viết',
-                      onPressed: widget.onOpen,
-                      icon: const Icon(Icons.more_horiz),
-                    ),
-                ],
+                ),
               ),
-            ),
-            if (_post.subject.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(_post.subject, style: theme.textTheme.labelLarge),
-              ),
-            if (_post.content.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              if (_expanded)
-                Text(_post.content)
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final measure = TextPainter(
-                      text: TextSpan(
-                        text: _post.content,
-                        style: DefaultTextStyle.of(context).style,
-                      ),
-                      textDirection: Directionality.of(context),
-                      textScaler: MediaQuery.textScalerOf(context),
-                      maxLines: 5,
-                      ellipsis: '…',
-                    )..layout(maxWidth: constraints.maxWidth);
-                    final clipped = measure.didExceedMaxLines;
-                    measure.dispose();
-                    return Column(
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          _post.content,
-                          maxLines: 5,
-                          overflow: TextOverflow.ellipsis,
+                        Expanded(
+                          child: PostAuthorLink(
+                            author: _post.author,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 3, bottom: 4),
+                              child: Text(
+                                _post.author.name.isEmpty
+                                    ? 'Người dùng'
+                                    : _post.author.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -.2,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                        if (clipped)
-                          TextButton(
-                            onPressed: () => setState(() => _expanded = true),
-                            child: const Text('Xem thêm'),
+                        if (PostVisibility.fromValue(_post.visibility)
+                            case final mode?)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Tooltip(
+                              message: mode.label,
+                              child: Icon(
+                                switch (mode) {
+                                  PostVisibility.public => Icons.public,
+                                  PostVisibility.friends =>
+                                    Icons.people_outline,
+                                  PostVisibility.onlyMe => Icons.lock_outline,
+                                },
+                                size: 14,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        if (_post.createdAt != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4, left: 6),
+                            child: Tooltip(
+                              message: postTime(_post.createdAt),
+                              child: Text(
+                                _shortTime(_post.createdAt!),
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          ),
+                        if (widget.onOpen != null)
+                          SizedBox(
+                            width: 36,
+                            height: 32,
+                            child: PopupMenuButton<String>(
+                              padding: EdgeInsets.zero,
+                              tooltip: 'Tùy chọn bài viết',
+                              onSelected: (action) {
+                                if (action == 'details') {
+                                  widget.onOpen?.call();
+                                } else {
+                                  widget.onAction?.call(action);
+                                }
+                              },
+                              itemBuilder: (_) {
+                                final owner =
+                                    _post.author.id?.toString() ==
+                                    widget
+                                        .repository
+                                        .api
+                                        .session
+                                        .tokens
+                                        ?.userId;
+                                return [
+                                  const PopupMenuItem(
+                                    value: 'details',
+                                    child: Text('Xem chi tiết bài viết'),
+                                  ),
+                                  if (widget.onAction != null) ...[
+                                    if (_post.type ==
+                                            'QUESTION_APPROVED_NOTIFICATION' &&
+                                        _post.canEditLecturerNote)
+                                      PopupMenuItem(
+                                        value: 'lecturer-note',
+                                        child: Text(
+                                          _post.lecturerNote.isEmpty
+                                              ? 'Thêm ghi chú giảng viên'
+                                              : 'Sửa ghi chú giảng viên',
+                                        ),
+                                      ),
+                                    if (owner && _post.type == 'SOCIAL_POST')
+                                      const PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Sửa bài viết'),
+                                      ),
+                                    if (owner)
+                                      const PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Xóa bài viết'),
+                                      ),
+                                    if (!owner)
+                                      const PopupMenuItem(
+                                        value: 'report',
+                                        child: Text('Báo cáo bài viết'),
+                                      ),
+                                  ],
+                                ];
+                              },
+                              icon: const Icon(Icons.more_horiz, size: 21),
+                            ),
                           ),
                       ],
-                    );
-                  },
-                ),
-            ],
-            if (_post.media.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              for (var i = 0; i < _post.media.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: InkWell(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            MediaViewer(media: _post.media, initial: i),
-                      ),
                     ),
-                    child: AspectRatio(
-                      aspectRatio: 16 / 10,
-                      child: _post.media[i].isVideo
-                          ? Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                ColoredBox(
-                                  color:
-                                      theme.colorScheme.surfaceContainerHighest,
-                                ),
-                                if (_post.media[i].thumbnail?.isNotEmpty ==
-                                    true)
-                                  AppNetworkImage(
-                                    url: _post.media[i].thumbnail,
-                                  ),
-                                const Center(
-                                  child: Chip(
-                                    avatar: Icon(Icons.play_arrow),
-                                    label: Text('Xem video'),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : _post.media[i].type == 'IMAGE'
-                          ? AppNetworkImage(
-                              url: _post.media[i].url,
-                              semanticLabel: 'Ảnh ${i + 1} trong bài viết',
-                            )
-                          : const Center(
-                              child: Text('Loại tệp chưa được hỗ trợ'),
+                    if (_post.subject.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            _post.subject,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.secondary,
                             ),
+                          ),
+                        ),
+                      ),
+                    if (_post.content.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      if (_expanded)
+                        Text(_post.content, style: theme.textTheme.bodyLarge)
+                      else
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final clipped = _needsExpansion(
+                              constraints.maxWidth,
+                              theme.textTheme.bodyLarge,
+                            );
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _post.content,
+                                  style: theme.textTheme.bodyLarge,
+                                  maxLines: 5,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (clipped)
+                                  TextButton(
+                                    onPressed: () =>
+                                        setState(() => _expanded = true),
+                                    child: const Text('Xem thêm'),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                    ],
+                    if (_post.media.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      if (_post.media.length == 1)
+                        AspectRatio(aspectRatio: 16 / 10, child: _mediaTile(0))
+                      else
+                        AspectRatio(
+                          aspectRatio: _post.media.length == 2 ? 2 : 1,
+                          child: GridView.builder(
+                            padding: EdgeInsets.zero,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 4,
+                                  mainAxisSpacing: 4,
+                                ),
+                            itemCount: _post.media.length.clamp(0, 4),
+                            itemBuilder: (_, index) => _mediaTile(index),
+                          ),
+                        ),
+                    ],
+                    if (_post.lecturerNote.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            'Ghi chú giảng viên: ${_post.lecturerNote}',
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 12,
+                      children: [
+                        Tooltip(
+                          message: _reconcile
+                              ? 'Kiểm tra lượt thích'
+                              : liked
+                              ? 'Đã thích'
+                              : 'Thích',
+                          child: TextButton.icon(
+                            onPressed: _busy ? null : _like,
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(48, 44),
+                              foregroundColor: liked
+                                  ? _likedColor
+                                  : theme.colorScheme.onSurface,
+                              disabledForegroundColor: liked
+                                  ? _likedColor
+                                  : theme.colorScheme.onSurface,
+                            ),
+                            icon: Icon(
+                              liked
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              size: 21,
+                            ),
+                            label: Text(
+                              '$total',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ),
+                        Tooltip(
+                          message: 'Bình luận',
+                          child: TextButton.icon(
+                            onPressed: widget.onComments ?? _comments,
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(48, 44),
+                              foregroundColor: theme.colorScheme.onSurface,
+                            ),
+                            icon: const PostCommentIcon(),
+                            label: Text(
+                              '${_post.commentCount}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    if (!widget.expanded && _post.commentCount > 0)
+                      CommentPreview(
+                        key: ValueKey(
+                          'post-preview-${_post.id}-${_post.commentCount}-$_commentPreviewRevision',
+                        ),
+                        postId: _post.id,
+                        onOpen: (comment) async {
+                          await Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => CommentsScreen(
+                                postId: _post.id,
+                                parentId: comment.id,
+                                parentComment: comment,
+                                threadedPages: true,
+                                onMutation: _refreshCommentCount,
+                                onCommentDeleted: (_) {
+                                  if (mounted) {
+                                    setState(() => _commentPreviewRevision++);
+                                  }
+                                },
+                              ),
+                            ),
+                          );
+                          if (mounted) _refreshCommentCount();
+                        },
+                      ),
+                  ],
                 ),
-            ],
-            if (_post.lecturerNote.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text('Ghi chú giảng viên: ${_post.lecturerNote}'),
               ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 16,
-              children: [
-                Text('$total lượt thích'),
-                Text('${_post.commentCount} bình luận'),
-              ],
-            ),
-            const Divider(),
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton.icon(
-                  onPressed: _busy ? null : _like,
-                  style: TextButton.styleFrom(
-                    foregroundColor: liked ? theme.colorScheme.primary : null,
-                    disabledForegroundColor: liked
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
-                  icon: Icon(liked ? Icons.thumb_up : Icons.thumb_up_outlined),
-                  label: Text(
-                    _reconcile
-                        ? 'Kiểm tra lượt thích'
-                        : liked
-                        ? 'Đã thích'
-                        : 'Thích',
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: widget.onComments ?? _comments,
-                  icon: const Icon(Icons.chat_bubble_outline),
-                  label: const Text('Bình luận'),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  String _shortTime(DateTime date) {
+    final elapsed = DateTime.now().difference(date);
+    if (elapsed.isNegative || elapsed.inMinutes < 1) return 'Vừa xong';
+    if (elapsed.inHours < 1) return '${elapsed.inMinutes} phút';
+    if (elapsed.inDays < 1) return '${elapsed.inHours} giờ';
+    if (elapsed.inDays < 7) return '${elapsed.inDays} ngày';
+    return '${date.toLocal().day}/${date.toLocal().month}';
   }
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'app/app.dart';
 import 'app/app_dependencies.dart';
@@ -9,11 +11,17 @@ import 'features/chat/chat_feature.dart';
 import 'features/feed/feed_screen.dart';
 import 'features/notifications/notifications_feature.dart';
 import 'features/posts/post_routes.dart';
+import 'features/posts/post_composer_sheet.dart';
 import 'features/settings/presentation/push_settings_screen.dart';
 import 'features/settings/settings_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Inter',
+    ], await rootBundle.loadString('assets/fonts/OFL-Inter.txt'));
+  });
   runApp(const AppBootstrap());
 }
 
@@ -50,9 +58,20 @@ class _AppBootstrapState extends State<AppBootstrap> {
       if (snapshot.hasData) {
         return AuthApplication(
           dependencies: snapshot.requireData,
+          onComposePost: (context) async {
+            final id = await showPostComposer(context);
+            if (id == null ||
+                !context.mounted ||
+                !snapshot.requireData.session.hasSession) {
+              return;
+            }
+            await Navigator.of(context)
+                .pushNamed(PostRoutes.detail, arguments: {'postId': id});
+          },
           tabBuilders: {
             AppTab.feed: (_) => const FeedScreen(),
             AppTab.notifications: (_) => const NotificationsTab(),
+            AppTab.messages: (_) => const ConversationsScreen(),
           },
           protectedRoutes: {
             ...PostRoutes.routes,
@@ -70,7 +89,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                   _dependencies = _create();
                 }),
               )
-            : const AppLoadingState(message: 'Đang mở ứng dụng…'),
+            : const AppLoadingState(message: 'Đang tải…'),
       );
     },
   );

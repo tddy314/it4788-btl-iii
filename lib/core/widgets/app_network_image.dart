@@ -10,12 +10,14 @@ class AppNetworkImage extends StatelessWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.semanticLabel,
+    this.memCacheWidth,
   });
   final String? url;
   final double? width;
   final double? height;
   final BoxFit fit;
   final String? semanticLabel;
+  final int? memCacheWidth;
   @override
   Widget build(BuildContext context) {
     final placeholder = SizedBox(
@@ -32,14 +34,17 @@ class AppNetworkImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
+        memCacheWidth: memCacheWidth,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
         placeholder: (_, _) => SizedBox(
           width: width,
           height: height,
-          child: const Center(
-            child: SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
+          child: ColoredBox(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            child: Icon(
+              Icons.image_outlined,
+              color: Theme.of(context).colorScheme.outline,
             ),
           ),
         ),
@@ -64,11 +69,38 @@ class AppAvatar extends StatelessWidget {
               width: size,
               height: size,
               child: ColoredBox(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                child: const Icon(Icons.person_outline),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: Center(
+                  child: name.trim().isEmpty
+                      ? const Icon(Icons.person_outline)
+                      : Text(
+                          _initials(name),
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                            fontSize: size * .33,
+                            fontWeight: FontWeight.w700,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                ),
               ),
             )
-          : AppNetworkImage(url: imageUrl, width: size, height: size),
+          : AppNetworkImage(
+              url: imageUrl,
+              width: size,
+              height: size,
+              memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                  .round()
+                  .clamp(1, 512),
+            ),
     ),
   );
+
+  static String _initials(String value) {
+    final parts = value.trim().split(RegExp(r'\s+'));
+    return [
+      parts.first,
+      if (parts.length > 1) parts.last,
+    ].map((part) => part.characters.first.toUpperCase()).join();
+  }
 }

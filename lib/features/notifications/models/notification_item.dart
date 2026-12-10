@@ -100,6 +100,8 @@ class NotificationItem {
     required this.createdAt,
     this.actor,
     this.target,
+    this.isSupplemental = false,
+    this.dateLabel,
   });
 
   final String notificationId;
@@ -111,8 +113,10 @@ class NotificationItem {
   final DateTime createdAt;
   final NotificationActor? actor;
   final NotificationTarget? target;
+  final bool isSupplemental;
+  final String? dateLabel;
 
-  bool get isRead => readAt != null;
+  bool get isRead => isSupplemental || readAt != null;
 
   NotificationItem copyWith({DateTime? readAt}) => NotificationItem(
     notificationId: notificationId,
@@ -124,6 +128,8 @@ class NotificationItem {
     createdAt: createdAt,
     actor: actor,
     target: target,
+    isSupplemental: isSupplemental,
+    dateLabel: dateLabel,
   );
 
   factory NotificationItem.fromJson(Map<String, dynamic> json) {
@@ -146,6 +152,10 @@ class NotificationItem {
       target: json['target'] is Map<String, dynamic>
           ? NotificationTarget.fromJson(json['target'] as Map<String, dynamic>)
           : null,
+      isSupplemental: json['supplemental'] == true,
+      dateLabel: json['supplemental'] == true
+          ? json['date_label'] as String?
+          : null,
     );
   }
 
@@ -159,6 +169,8 @@ class NotificationItem {
     'created_at': createdAt.toIso8601String(),
     'actor': actor?.toJson(),
     'target': target?.toJson(),
+    if (isSupplemental) 'supplemental': true,
+    if (isSupplemental && dateLabel != null) 'date_label': dateLabel,
   };
 }
 

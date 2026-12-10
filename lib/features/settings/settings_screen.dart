@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/app_states.dart';
+import '../../app/app_scope.dart';
+
 import 'package:flutter/services.dart';
 
 import '../auth/auth_controller.dart';
@@ -52,6 +56,47 @@ class SettingsScreen extends StatelessWidget {
           Card(
             child: Column(
               children: [
+                ListenableBuilder(
+                  listenable: AppScope.of(context).appearance,
+                  builder: (context, _) {
+                    final appearance = AppScope.of(context).appearance;
+                    return ListTile(
+                      leading: const Icon(Icons.contrast_rounded),
+                      title: const Text('Giao diện'),
+                      subtitle: const Text('Lưu lựa chọn trên thiết bị này'),
+                      trailing: DropdownButton<ThemeMode>(
+                        value: appearance.mode,
+                        underline: const SizedBox.shrink(),
+                        items: const [
+                          DropdownMenuItem(
+                            value: ThemeMode.light,
+                            child: Text('Sáng'),
+                          ),
+                          DropdownMenuItem(
+                            value: ThemeMode.dark,
+                            child: Text('Tối'),
+                          ),
+                        ],
+                        onChanged: appearance.saving
+                            ? null
+                            : (value) async {
+                                if (value == null) return;
+                                final saved = await appearance.setMode(value);
+                                if (!saved && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Chưa lưu được giao diện. Hãy thử lại.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.lock_outline),
                   title: const Text('Đổi mật khẩu'),
@@ -81,7 +126,7 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (auth.busy) const LinearProgressIndicator(),
+          if (auth.busy) const AppLoadingLine(),
           const SizedBox(height: 16),
           ListTile(
             leading: const Icon(Icons.info_outline),

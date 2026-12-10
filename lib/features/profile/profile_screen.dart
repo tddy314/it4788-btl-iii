@@ -18,6 +18,8 @@ import 'profile_content_screen.dart';
 import 'profile_controller.dart';
 import 'profile_models.dart';
 import 'profile_repository.dart';
+import '../lecturer/academic_workspace.dart';
+import '../question_bank/my_classes_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -91,7 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         unblockedUserId: action == SocialAction.unblock ? _controller.id : null,
       );
       if (mounted && _social!.lease.active && done) {
-        setState(() => _message = 'Đã đối soát và cập nhật quan hệ.');
+        setState(() => _message = 'Thành công');
       }
     } catch (error) {
       if (mounted && _social!.lease.active) {
@@ -160,14 +162,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 'Không thể tải hồ sơ.',
                             onRetry: () => _controller.load(),
                           )
-                  : RefreshIndicator(
+                  : RefreshIndicator.noSpinner(
                       onRefresh: () => _controller.load(),
                       child: ListView(
                         padding: const EdgeInsets.all(16),
                         physics: const AlwaysScrollableScrollPhysics(),
                         children: [
-                          if (_controller.loading)
-                            const LinearProgressIndicator(),
+                          if (_controller.loading) const AppLoadingLine(),
                           if (_message != null)
                             SocialNotice(message: _message!),
                           if (_controller.fromCache ||
@@ -209,7 +210,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Card(
                             child: Column(
                               children: [
-                                for (final sessions in [false, true])
+                                if (_controller.own &&
+                                    profile.text('role') == 'STUDENT')
+                                  ListTile(
+                                    leading: const Icon(Icons.school_outlined),
+                                    title: const Text('Lớp học của tôi'),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => MyClassesScreen(
+                                          changes: widget.changes,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_controller.own &&
+                                    profile.text('role') == 'LECTURER')
+                                  ListTile(
+                                    leading: const Icon(Icons.school_outlined),
+                                    title: const Text('Không gian giảng viên'),
+                                    subtitle: const Text(
+                                      'Duyệt câu hỏi, tạo đề và lớp phụ trách',
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (workspaceContext) => Scaffold(
+                                          appBar: AppBar(
+                                            leading: IconButton(
+                                              tooltip: 'Quay lại',
+                                              icon: const BackButtonIcon(),
+                                              onPressed: () =>
+                                                  Navigator.of(workspaceContext)
+                                                      .pop(),
+                                            ),
+                                            title: const Text(
+                                              'Không gian giảng viên',
+                                            ),
+                                          ),
+                                          body: const SafeArea(
+                                            child: AcademicWorkspace(),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                for (final sessions in [
+                                  false,
+                                  if (_controller.own &&
+                                      profile.text('role') != 'LECTURER')
+                                    true,
+                                ])
                                   ListTile(
                                     leading: Icon(
                                       sessions
@@ -221,8 +274,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                     trailing: const Icon(Icons.chevron_right),
                                     enabled:
-                                        !_controller.fromCache &&
-                                        _controller.failure == null,
+                                        !sessions ||
+                                        (!_controller.fromCache &&
+                                            _controller.failure == null),
                                     onTap: () => Navigator.push(
                                       context,
                                       MaterialPageRoute<void>(
@@ -278,61 +332,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _header(UserProfile profile) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (profile.text('cover_url') != null)
+  Widget _header(UserProfile profile) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.name,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.7,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  profile.roleLabel,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
           InkWell(
-            onTap: () => _viewImage(profile.text('cover_url')),
+            onTap: (profile.text('avatar_url') ?? '').isEmpty
+                ? null
+                : () => _viewImage(profile.text('avatar_url')),
             child: Semantics(
-              label: 'Xem ảnh bìa',
+              label: 'Xem ảnh đại diện',
               button: true,
-              child: AppNetworkImage(
-                url: profile.text('cover_url'),
-                height: 144,
-                width: double.infinity,
+              child: AppAvatar(
+                imageUrl: profile.text('avatar_url'),
+                name: profile.name,
+                size: 76,
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              InkWell(
-                onTap: (profile.text('avatar_url') ?? '').isEmpty
-                    ? null
-                    : () => _viewImage(profile.text('avatar_url')),
-                child: Semantics(
-                  label: 'Xem ảnh đại diện',
-                  button: true,
-                  child: AppAvatar(
-                    imageUrl: profile.text('avatar_url'),
-                    name: profile.name,
-                    size: 80,
-                  ),
-                ),
+        ],
+      ),
+      if ((profile.text('bio') ?? '').isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Text(profile.text('bio')!),
+      ],
+      if ((profile.text('cover_url') ?? '').isNotEmpty) ...[
+        const SizedBox(height: 12),
+        InkWell(
+          onTap: () => _viewImage(profile.text('cover_url')),
+          child: Semantics(
+            label: 'Xem ảnh bìa',
+            button: true,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: AppNetworkImage(
+                url: profile.text('cover_url'),
+                height: 120,
+                width: double.infinity,
+                memCacheWidth: 1080,
               ),
-              const SizedBox(height: 12),
-              Text(
-                profile.name,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(
-                profile.roleLabel,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              if ((profile.text('bio') ?? '').isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(profile.text('bio')!),
-              ],
-            ],
+            ),
           ),
         ),
       ],
-    ),
+    ],
   );
 
   Widget _counts(UserProfile profile) {
@@ -355,9 +420,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             stats?.followingCount ?? profile.count('following_count'),
           ),
         ])
-          ActionChip(
-            label: Text('${entry.$2 ?? '—'} ${entry.$1.label.toLowerCase()}'),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              padding: EdgeInsets.zero,
+            ),
             onPressed: _controller.own ? () => _people(entry.$1) : null,
+            child: Text(
+              '${entry.$1 == RelationshipList.friends ? socialCountLabel(entry.$2) : entry.$2 ?? '—'} ${entry.$1.label.toLowerCase()}',
+            ),
           ),
       ],
     );
@@ -415,10 +486,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
             label: const Text('Hủy kết bạn'),
           )
         else if (stats?.requestStatus == 'PENDING')
-          OutlinedButton(
-            onPressed: () => _people(RelationshipList.received),
-            child: const Text('Kiểm tra lời mời kết bạn'),
-          )
+          if (_controller.requestDirection == FriendRequestDirection.sent)
+            OutlinedButton(
+              onPressed: enabled
+                  ? () => _act(SocialAction.cancelRequest)
+                  : null,
+              child: const Text('Hủy lời mời'),
+            )
+          else if (_controller.requestDirection ==
+              FriendRequestDirection.received)
+            FilledButton(
+              onPressed: enabled ? () => _act(SocialAction.accept) : null,
+              child: const Text('Xác nhận'),
+            )
+          else
+            const OutlinedButton(
+              onPressed: null,
+              child: Text('Lời mời kết bạn'),
+            )
         else
           FilledButton.icon(
             onPressed: enabled ? () => _act(SocialAction.request) : null,

@@ -76,7 +76,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen>
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
-                if (c.loading || c.saving) const LinearProgressIndicator(),
+                if (c.loading || c.saving) const AppLoadingLine(),
                 if (c.message != null)
                   Padding(
                     padding: const EdgeInsets.all(16),

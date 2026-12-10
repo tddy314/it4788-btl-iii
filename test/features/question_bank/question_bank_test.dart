@@ -112,6 +112,20 @@ void main() {
   });
 
   group('Validation', () {
+    test(
+      'allows five questions and preserves but rejects a draft with six',
+      () {
+        final draft = validDraft();
+        draft.questions.addAll(validDraft().questions.take(2));
+        expect(QuestionValidation.validate(draft), isEmpty);
+        draft.questions.add(validDraft().questions.first);
+        expect(
+          QuestionValidation.validate(draft)['questions'],
+          contains('tối đa 5'),
+        );
+        expect(draft.questions, hasLength(6));
+      },
+    );
     test('valid draft has no errors; confidence 0 is valid', () {
       final draft = validDraft();
       expect(draft.questions.first.confidence, 0);
@@ -404,6 +418,44 @@ void main() {
     int posts() => h.adapter.called('POST', 'sessions/propose').length;
 
     test(
+      'question removal is locked at three and enabled above three',
+      () async {
+        final c = await open();
+        while (c.draft.questions.length < 3) {
+          c.addQuestion();
+        }
+        final first = c.draft.questions.first;
+        await c.removeQuestion(first);
+        expect(c.draft.questions, hasLength(3));
+        expect(c.draft.questions, contains(first));
+        c.addQuestion();
+        expect(c.draft.questions, hasLength(4));
+        await c.removeQuestion(first);
+        expect(c.draft.questions, hasLength(3));
+        expect(c.draft.questions, isNot(contains(first)));
+        await c.removeQuestion(c.draft.questions.first);
+        expect(c.draft.questions, hasLength(3));
+      },
+    );
+
+    test(
+      'adding questions stops at five; oversized restored draft cannot send',
+      () async {
+        final c = await open();
+        for (var i = 0; i < 10; i++) {
+          c.addQuestion();
+        }
+        expect(c.draft.questions, hasLength(5));
+        c.draft.questions.add(QuestionDraft());
+        h.adapter.requests.clear();
+        expect(await c.submit(), isNull);
+        expect(c.errors['questions'], contains('tối đa 5'));
+        expect(c.draft.questions, hasLength(6));
+        expect(h.adapter.requests, isEmpty);
+      },
+    );
+
+    test(
       'invalid input is reported before any network call, even offline',
       () async {
         h.connection.value = ConnectionStatus.offline;
@@ -479,7 +531,7 @@ void main() {
       c.draft = validDraft();
       expect(await c.submit(), isNull);
       expect(c.hasPendingVerification, isTrue);
-      expect(c.message, contains('Chưa xác nhận'));
+      expect(c.message, 'Chưa rõ kết quả. Nháp vẫn được giữ.');
       expect(posts(), 1);
 
       // Mở lại màn (giả lập app bị đóng): cờ pending vẫn còn trong nháp.

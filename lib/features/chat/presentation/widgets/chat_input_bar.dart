@@ -114,96 +114,106 @@ class _ChatInputBarState extends State<ChatInputBar> {
     return AbsorbPointer(
       absorbing: !widget.enabled || _sending,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          border: Border(
-            top: BorderSide(
-              color: theme.colorScheme.outlineVariant,
-              width: 0.5,
-            ),
-          ),
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(color: theme.colorScheme.surface),
         child: SafeArea(
-          child: Row(
-            children: [
-              // Nút đính kèm ảnh
-              IconButton(
-                tooltip: 'Đính kèm ảnh',
-                icon: Icon(
-                  Icons.image_outlined,
-                  color: theme.colorScheme.primary,
-                ),
-                onPressed: widget.onPickImage,
-              ),
-
-              // Nút chọn emote (Ký tự đặc biệt theo yêu cầu Slide 28)
-              IconButton(
-                tooltip: 'Biểu tượng cảm xúc',
-                icon: Icon(
-                  Icons.emoji_emotions_outlined,
-                  color: theme.colorScheme.primary,
-                ),
-                onPressed: () => _showEmotePicker(context),
-              ),
-
-              // Ô nhập nội dung
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(24),
+          top: false,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Row(
+              children: [
+                // Nút đính kèm ảnh
+                IconButton(
+                  tooltip: 'Đính kèm ảnh',
+                  icon: Icon(
+                    Icons.image_outlined,
+                    color: theme.colorScheme.onSurface,
                   ),
-                  child: Focus(
-                    onKeyEvent: (node, event) {
-                      if (event is KeyDownEvent &&
-                          event.logicalKey == LogicalKeyboardKey.enter &&
-                          !HardwareKeyboard.instance.isShiftPressed) {
-                        _handleSend();
-                        return KeyEventResult.handled;
-                      }
-                      return KeyEventResult.ignored;
-                    },
-                    child: TextField(
-                      controller: _controller,
-                      maxLines: 4,
-                      minLines: 1,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.send,
-                      textCapitalization: TextCapitalization.none,
-                      decoration: const InputDecoration(
-                        hintText: 'Nhập tin nhắn…',
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(vertical: 10),
+                  onPressed: widget.onPickImage,
+                ),
+
+                // Nút chọn emote (Ký tự đặc biệt theo yêu cầu Slide 28)
+                IconButton(
+                  tooltip: 'Biểu tượng cảm xúc',
+                  icon: Icon(
+                    Icons.emoji_emotions_outlined,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  onPressed: () => _showEmotePicker(context),
+                ),
+
+                // Ô nhập nội dung
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Focus(
+                      onKeyEvent: (node, event) {
+                        if (event is KeyDownEvent &&
+                            event.logicalKey == LogicalKeyboardKey.enter &&
+                            !HardwareKeyboard.instance.isShiftPressed) {
+                          _handleSend();
+                          return KeyEventResult.handled;
+                        }
+                        return KeyEventResult.ignored;
+                      },
+                      child: TextField(
+                        controller: _controller,
+                        maxLines: 4,
+                        minLines: 1,
+                        keyboardType: TextInputType.text,
+                        textInputAction: TextInputAction.send,
+                        textCapitalization: TextCapitalization.none,
+                        decoration: const InputDecoration(
+                          hintText: 'Nhập tin nhắn…',
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        onSubmitted: (_) => _handleSend(),
                       ),
-                      onSubmitted: (_) => _handleSend(),
                     ),
                   ),
                 ),
-              ),
 
-              const SizedBox(width: 4),
+                const SizedBox(width: 4),
 
-              // Nút gửi
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _controller,
-                builder: (context, value, _) {
-                  final canSend = value.text.trim().isNotEmpty;
-                  return IconButton(
-                    tooltip: 'Gửi',
-                    icon: Icon(
-                      Icons.send_rounded,
-                      color: canSend
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.outline.withValues(alpha: 0.5),
-                    ),
-                    onPressed: canSend ? _handleSend : null,
-                  );
-                },
-              ),
-            ],
+                // Nút gửi
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _controller,
+                  builder: (context, value, _) {
+                    final canSend = value.text.trim().isNotEmpty;
+                    return IconButton(
+                      tooltip: 'Gửi',
+                      style: IconButton.styleFrom(
+                        backgroundColor: canSend
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.outline.withValues(alpha: 0.25),
+                        minimumSize: const Size(40, 40),
+                      ),
+                      icon: Icon(
+                        Icons.arrow_upward_rounded,
+                        color: canSend
+                            ? theme.colorScheme.surface
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                      onPressed: canSend ? _handleSend : null,
+                    );
+                  },
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
           ),
         ),
       ),

@@ -285,7 +285,7 @@ class _NewChatSheetState extends State<NewChatSheet> {
                 ),
               ),
             ),
-            if (_creating) const LinearProgressIndicator(),
+            if (_creating) const AppLoadingLine(),
             if (_errorMessage != null)
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -326,7 +326,7 @@ class _NewChatSheetState extends State<NewChatSheet> {
                 child: Text(
                   _query.isEmpty ? 'Bạn bè của bạn' : 'Kết quả tìm kiếm',
                   style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.outline,
+                    color: theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -334,7 +334,7 @@ class _NewChatSheetState extends State<NewChatSheet> {
             ),
             Expanded(
               child: isLoading
-                  ? const AppLoadingState(message: 'Đang tải danh sách…')
+                  ? const AppLoadingState(message: 'Đang tải…')
                   : items.isEmpty
                   ? AppEmptyState(
                       icon: Icons.people_outline,

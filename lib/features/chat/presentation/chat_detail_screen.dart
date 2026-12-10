@@ -9,6 +9,7 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/widgets/app_network_image.dart';
 import '../../../core/widgets/app_states.dart';
 import '../controllers/chat_detail_controller.dart';
+import '../controllers/chat_inbox_session.dart';
 import '../data/chat_repository.dart';
 import '../data/chat_attachment_store.dart';
 import '../models/chat_message.dart';
@@ -75,12 +76,14 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
       WidgetsBinding.instance.addObserver(this);
       final deps = AppScope.of(context);
       final userId = deps.session.tokens?.userId ?? 'anonymous';
+      final inbox = ChatInboxScope.maybeOf(context);
 
       final repository = ChatRepository(
         api: deps.api,
         cache: deps.cache,
         mediaUploadService: deps.mediaUpload,
         privateStore: deps.drafts,
+        stompClient: inbox?.socketLease(),
         wsUrl: Uri.parse(deps.config.normalizedBaseUrl)
             .resolve('ws')
             .replace(scheme: 'wss')
@@ -96,6 +99,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         conversationId: _convId,
         partnerName: _pName,
         partnerAvatarUrl: _pAvatar,
+        readMarker: inbox == null ? null : () => inbox.readMarker(_convId),
         isCurrent: () => repository.isActive,
       )..initialize();
 
@@ -117,6 +121,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     _controller?.dispose();
     _repository?.dispose();
     super.dispose();
+  }
+
+  void _showLatestMessages() {
+    if (mounted && _scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
   @override
@@ -169,7 +177,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
               .where((path) => !path.startsWith('https://'))
               .toSet(),
         );
-        if (mounted) await _controller?.sendImageMessage(path);
+        if (mounted) {
+          await _controller?.sendImageMessage(path);
+          _showLatestMessages();
+        }
       }
     } on AppFailure catch (e) {
       if (mounted) {
@@ -199,7 +210,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     final controller = _controller;
     if (controller == null) {
       return const Scaffold(
-        body: SafeArea(child: AppLoadingState(message: 'Đang mở hội thoại…')),
+        body: SafeArea(child: AppLoadingState(message: 'Đang tải…')),
       );
     }
 
@@ -257,7 +268,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                     ),
                   ],
                 ),
-              if (controller.isDeleting) const LinearProgressIndicator(),
+              if (controller.isDeleting) const AppLoadingLine(),
               // Khu vực danh sách tin nhắn
               Expanded(child: _buildMessagesArea(context, controller)),
 
@@ -325,7 +336,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                   enabled: controller.canCompose,
                   initialText: controller.draftText,
                   onTextChanged: controller.onTextChanged,
-                  onSendText: controller.sendTextMessage,
+                  onSendText: (text) async {
+                    final accepted = await controller.sendTextMessage(text);
+                    if (accepted) _showLatestMessages();
+                    return accepted;
+                  },
                   onPickImage: _pickAndSendImage,
                 ),
             ],
@@ -339,18 +354,23 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     BuildContext context,
     ChatDetailController controller,
   ) {
-    if (controller.isLoading && controller.messages.isEmpty) {
-      return const AppLoadingState(message: 'Đang tải tin nhắn…');
+    final messages = controller.visibleMessages;
+    if (messages.isEmpty &&
+        (controller.hasSendingMessages || controller.hasUnconfirmedSends)) {
+      return const SizedBox.expand();
+    }
+    if (controller.isLoading && messages.isEmpty) {
+      return const AppLoadingState(message: 'Đang tải…');
     }
 
-    if (controller.errorMessage != null && controller.messages.isEmpty) {
+    if (controller.errorMessage != null && messages.isEmpty) {
       return AppErrorState(
         message: controller.errorMessage!,
         onRetry: () => controller.fetchFirstPage(),
       );
     }
 
-    if (controller.messages.isEmpty) {
+    if (messages.isEmpty) {
       return const AppEmptyState(
         icon: Icons.chat_bubble_outline_rounded,
         title: 'Chưa có tin nhắn',
@@ -360,10 +380,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
     return ListView.builder(
       controller: _scrollController,
+      padding: const EdgeInsets.only(top: 12, bottom: 12),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       reverse: true,
-      itemCount: controller.messages.length + (controller.hasNext ? 1 : 0),
+      itemCount: messages.length + (controller.hasNext ? 1 : 0),
       itemBuilder: (context, index) {
-        if (index == controller.messages.length) {
+        if (index == messages.length) {
           return Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Center(
@@ -379,16 +401,58 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
           );
         }
 
-        final message = controller.messages[index];
-        return GestureDetector(
-          onLongPress: message.messageId.isEmpty || controller.isDeleting
-              ? null
-              : () => _showMessageActions(message),
-          child: ChatMessageBubble(
-            message: message,
-            currentUserId: controller.userId,
-            onRetry: () => controller.retryFailedMessage(message),
-          ),
+        final message = messages[index];
+        final older = index + 1 < messages.length ? messages[index + 1] : null;
+        final newer = index > 0 ? messages[index - 1] : null;
+        bool grouped(ChatMessage? other) =>
+            other != null &&
+            other.senderId == message.senderId &&
+            other.createdAt.difference(message.createdAt).abs() <
+                const Duration(minutes: 3);
+        final startsSection =
+            older == null ||
+            message.createdAt.difference(older.createdAt).abs() >=
+                const Duration(minutes: 15);
+        final isMine = message.isMine(controller.userId);
+        final latestSeen =
+            isMine &&
+            message.isRead &&
+            !messages
+                .take(index)
+                .any((m) => m.isMine(controller.userId) && m.isRead);
+        final localTime = message.createdAt.toLocal();
+        final dateLabel =
+            '${localTime.day.toString().padLeft(2, '0')}/${localTime.month.toString().padLeft(2, '0')}/${localTime.year} · ${localTime.hour.toString().padLeft(2, '0')}:${localTime.minute.toString().padLeft(2, '0')}';
+        return Column(
+          children: [
+            if (startsSection)
+              Padding(
+                padding: const EdgeInsets.only(top: 16, bottom: 10),
+                child: Text(
+                  dateLabel,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            GestureDetector(
+              onLongPress: message.messageId.isEmpty || controller.isDeleting
+                  ? null
+                  : () => _showMessageActions(message),
+              child: ChatMessageBubble(
+                message: message,
+                currentUserId: controller.userId,
+                onRetry: () => controller.retryFailedMessage(message),
+                showAvatar: !grouped(newer),
+                showTime: false,
+                showStatus:
+                    isMine &&
+                    (message.status != MessageStatus.sent || latestSeen),
+                groupedWithOlder: grouped(older),
+                groupedWithNewer: grouped(newer),
+              ),
+            ),
+          ],
         );
       },
     );

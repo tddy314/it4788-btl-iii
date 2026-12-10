@@ -135,7 +135,9 @@ class AuthRepository {
     if (failure.statusCode == 400) {
       return AppFailure(
         failure.kind,
-        login ? 'Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.' : 'Không thể đổi mật khẩu. Vui lòng kiểm tra mật khẩu hiện tại và yêu cầu của máy chủ.',
+        login
+            ? 'Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.'
+            : 'Không thể đổi mật khẩu. Hãy kiểm tra lại thông tin.',
         code: failure.code,
         statusCode: failure.statusCode,
       );

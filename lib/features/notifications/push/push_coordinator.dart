@@ -43,11 +43,12 @@ class PushScope extends InheritedNotifier<PushCoordinator> {
 }
 
 class PushCoordinator extends ChangeNotifier {
-  PushCoordinator(this.dependencies) {
+  PushCoordinator(this.dependencies, {this.onNotificationReceived}) {
     _userId = dependencies.session.tokens?.userId;
     dependencies.session.addListener(_sessionChanged);
   }
   final AppDependencies dependencies;
+  final VoidCallback? onNotificationReceived;
   GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final presenter = NotificationPresenter();
   final _subscriptions = <StreamSubscription<dynamic>>[];
@@ -64,7 +65,7 @@ class PushCoordinator extends ChangeNotifier {
   }
 
   String status = PushConfig.configured
-      ? 'Đang kiểm tra thông báo đẩy…'
+      ? 'Đang kiểm tra…'
       : 'Thông báo đẩy chưa được cấu hình cho bản cài đặt này.';
   bool get configured => PushConfig.configured;
   void _notify() {
@@ -101,6 +102,11 @@ class PushCoordinator extends ChangeNotifier {
       );
       _subscriptions.add(
         FirebaseMessaging.onMessage.listen((message) {
+          if (_userId != null &&
+              (message.data['recipient_user_id'] == null ||
+                  message.data['recipient_user_id'].toString() == _userId)) {
+            onNotificationReceived?.call();
+          }
           unawaited(
             presenter.show(message).catchError((Object _) {
               status = 'Không hiển thị được thông báo trên thiết bị.';
@@ -191,7 +197,9 @@ class PushCoordinator extends ChangeNotifier {
       ).registerDevice(fid: fid);
       if (_current(epoch)) status = 'Thiết bị đã được đăng ký nhận thông báo.';
     } catch (_) {
-      if (_current(epoch)) status = 'Chưa xác nhận được đăng ký thiết bị trên máy chủ. Không tự gửi lại yêu cầu.';
+      if (_current(epoch)) {
+        status = 'Chưa bật được thông báo. Hãy kiểm tra lại.';
+      }
     }
     _notify();
   }
@@ -257,6 +265,7 @@ class PushCoordinator extends ChangeNotifier {
   void _remoteTap(RemoteMessage message) {
     final id = message.data['recipient_user_id']?.toString() ?? _userId;
     if (id == null) return;
+    if (id == _userId) onNotificationReceived?.call();
     final target = NotificationPresenter.target(message.data, id);
     if (target != null) {
       _tap(

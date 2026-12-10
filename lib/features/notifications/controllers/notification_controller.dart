@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/app_failure.dart';
@@ -5,6 +7,7 @@ import '../data/notification_repository.dart';
 import '../models/notification_item.dart';
 
 class NotificationController extends ChangeNotifier {
+  static const maxItems = 100;
   NotificationController({
     required this.repository,
     required this.userId,
@@ -17,6 +20,7 @@ class NotificationController extends ChangeNotifier {
   int _unreadCount = 0;
   bool _isLoading = false, _isLoadingMore = false, _isMarkingAllRead = false;
   bool _isFromCache = false, _disposed = false, _writing = false;
+  bool _refreshQueued = false;
   int _generation = 0;
   String? _errorMessage, _after;
   bool _hasNext = false;
@@ -39,7 +43,7 @@ class NotificationController extends ChangeNotifier {
       final cached = await repository.loadCached(userId);
       if (!_active || generation != _generation) return;
       if (cached != null) {
-        _items = cached.items;
+        _items = cached.items.take(maxItems).toList();
         _unreadCount = cached.unreadCount;
         _isFromCache = true;
         _hasNext = false;
@@ -61,10 +65,10 @@ class NotificationController extends ChangeNotifier {
     try {
       final response = await repository.fetchNotifications(limit: 20);
       if (!_active || generation != _generation) return;
-      _items = response.items;
+      _items = response.items.take(maxItems).toList();
       _unreadCount = response.unreadCount;
       _after = response.after;
-      _hasNext = response.hasNext;
+      _hasNext = response.hasNext && _items.length < maxItems;
       _isFromCache = false;
       await _persist();
     } on AppFailure catch (e) {
@@ -88,11 +92,26 @@ class NotificationController extends ChangeNotifier {
       if (_active && generation == _generation) {
         _isLoading = false;
         _notify();
+        _drainRefresh();
       }
     }
   }
 
-  Future<void> refresh() => fetchFirstPage(showLoading: false);
+  Future<void> refresh() {
+    if (!_active) return Future.value();
+    if (_isLoading || _writing) {
+      _refreshQueued = true;
+      return Future.value();
+    }
+    return fetchFirstPage(showLoading: false);
+  }
+
+  void _drainRefresh() {
+    if (!_active || !_refreshQueued || _isLoading || _writing) return;
+    _refreshQueued = false;
+    unawaited(fetchFirstPage(showLoading: false));
+  }
+
   Future<void> loadMore() async {
     if (!_active ||
         _isLoading ||
@@ -100,7 +119,7 @@ class NotificationController extends ChangeNotifier {
         _writing ||
         !_hasNext ||
         _after == null ||
-        _items.length >= 200 ||
+        _items.length >= maxItems ||
         _isFromCache) {
       return;
     }
@@ -117,10 +136,12 @@ class NotificationController extends ChangeNotifier {
       _items = [
         ..._items,
         ...response.items.where((e) => ids.add(e.notificationId)),
-      ].take(200).toList();
+      ].take(maxItems).toList();
       _after = response.after;
       _hasNext =
-          response.hasNext && response.after != cursor && _items.length < 200;
+          response.hasNext &&
+          response.after != cursor &&
+          _items.length < maxItems;
       _unreadCount = response.unreadCount;
       await _persist();
     } on AppFailure catch (e) {
@@ -229,7 +250,12 @@ class NotificationController extends ChangeNotifier {
       _notify();
     }
     // Only a GET may reconcile an ambiguous write; never replay the POST.
-    if (_active && reconcile) await refresh();
+    if (_active && reconcile) {
+      _refreshQueued = false;
+      await refresh();
+    } else {
+      _drainRefresh();
+    }
   }
 
   @override

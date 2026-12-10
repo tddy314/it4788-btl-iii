@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/widgets/connection_banner.dart';
@@ -18,6 +19,9 @@ class SqbApp extends StatefulWidget {
     this.tabBuilders = const {},
     this.protectedRoutes = const {},
     this.navigatorKey,
+    this.onComposePost,
+    this.hasUnreadNotifications,
+    this.hasUnreadMessages,
   }) : startingChild = null;
   const SqbApp.starting({super.key, required Widget child})
     : startingChild = child,
@@ -25,6 +29,9 @@ class SqbApp extends StatefulWidget {
       loginBuilder = null,
       tabBuilders = const {},
       protectedRoutes = const {},
+      onComposePost = null,
+      hasUnreadNotifications = null,
+      hasUnreadMessages = null,
       navigatorKey = null;
   final GlobalKey<NavigatorState>? navigatorKey;
   final AppDependencies? dependencies;
@@ -32,11 +39,37 @@ class SqbApp extends StatefulWidget {
   final WidgetBuilder? loginBuilder;
   final Map<AppTab, WidgetBuilder> tabBuilders;
   final Map<String, WidgetBuilder> protectedRoutes;
+  final Future<void> Function(BuildContext)? onComposePost;
+  final ValueListenable<bool>? hasUnreadNotifications;
+  final ValueListenable<bool>? hasUnreadMessages;
   @override
   State<SqbApp> createState() => _SqbAppState();
 }
 
 class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
+  GlobalKey<NavigatorState> _fallbackNavigatorKey = GlobalKey<NavigatorState>();
+  String? _navigationUserId;
+  final _routes = _ShellRouteObserver();
+  GlobalKey<NavigatorState> get _navigatorKey =>
+      widget.navigatorKey ?? _fallbackNavigatorKey;
+
+  Future<bool> _returnHome() async {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return false;
+    while (mounted && navigator.mounted && navigator.canPop()) {
+      final before = _routes.current;
+      await navigator.maybePop();
+      // Respect PopScope (upload/send in progress or unsaved form guards).
+      if (!mounted ||
+          !navigator.mounted ||
+          before?.isActive == true ||
+          identical(before, _routes.current)) {
+        return false;
+      }
+    }
+    return mounted && navigator.mounted;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +91,15 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final appearance = widget.dependencies?.appearance;
+    if (appearance == null) return _buildApp(context);
+    return ListenableBuilder(
+      listenable: appearance,
+      builder: (context, _) => _buildApp(context),
+    );
+  }
+
+  Widget _buildApp(BuildContext context) {
     final dependencies = widget.dependencies;
     if (dependencies == null) {
       return _material(
@@ -69,11 +111,19 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
       child: ListenableBuilder(
         listenable: dependencies.session,
         builder: (context, _) {
+          final userId = dependencies.session.tokens?.userId;
+          if (_navigationUserId != userId) {
+            _navigationUserId = userId;
+            _fallbackNavigatorKey = GlobalKey<NavigatorState>();
+          }
           final router = AppRouter(
             session: dependencies.session,
             loginBuilder: widget.loginBuilder,
             tabBuilders: widget.tabBuilders,
             protectedRoutes: widget.protectedRoutes,
+            onComposePost: widget.onComposePost,
+            hasUnreadNotifications: widget.hasUnreadNotifications,
+            hasUnreadMessages: widget.hasUnreadMessages,
           );
           // Đổi tài khoản/logout phải bỏ toàn bộ navigation stack của user cũ.
           return _material(
@@ -82,7 +132,19 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
             builder: (context, child) => Column(
               children: [
                 ConnectionBanner(connection: dependencies.connection),
-                Expanded(child: child ?? const SizedBox.shrink()),
+                Expanded(
+                  child: dependencies.session.hasSession
+                      ? AppShell(
+                          builders: widget.tabBuilders,
+                          navigator: child ?? const SizedBox.shrink(),
+                          navigatorKey: _navigatorKey,
+                          onReturnHome: _returnHome,
+                          onComposePost: widget.onComposePost,
+                          hasUnreadNotifications: widget.hasUnreadNotifications,
+                          hasUnreadMessages: widget.hasUnreadMessages,
+                        )
+                      : child ?? const SizedBox.shrink(),
+                ),
               ],
             ),
           );
@@ -97,11 +159,14 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
     RouteFactory? onGenerateRoute,
     TransitionBuilder? builder,
   }) => MaterialApp(
-    navigatorKey: widget.navigatorKey,
+    navigatorKey: _navigatorKey,
+    navigatorObservers: [_routes],
     key: key,
     title: 'SQB',
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: widget.dependencies?.appearance.mode ?? ThemeMode.light,
     locale: const Locale('vi'),
     supportedLocales: const [Locale('vi')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -109,4 +174,31 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
     onGenerateRoute: onGenerateRoute,
     builder: builder,
   );
+}
+
+class _ShellRouteObserver extends NavigatorObserver {
+  final _stack = <Route<dynamic>>[];
+  Route<dynamic>? get current => _stack.lastOrNull;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null) _stack.clear();
+    _stack.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _stack.remove(route);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _stack.remove(route);
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (index < 0) return;
+    if (newRoute == null) {
+      _stack.removeAt(index);
+    } else {
+      _stack[index] = newRoute;
+    }
+  }
 }

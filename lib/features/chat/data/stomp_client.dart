@@ -64,7 +64,8 @@ class SqbStompClient {
   String _buffer = '';
   String? _token;
   String? lastError;
-  Timer? _heartbeat, _fallback;
+  Timer? _heartbeat, _fallback, _deadline;
+  void Function()? _cancelWait;
   Completer<void>? _handshake;
   Future<void>? _connecting;
   StompConnectionState get state => _state;
@@ -75,6 +76,41 @@ class SqbStompClient {
   Future<void> connect() {
     if (_disposed || isConnected) return Future.value();
     return _connecting ??= _connect().whenComplete(() => _connecting = null);
+  }
+
+  Future<T> _bounded<T>(Future<T> future, {void Function(T)? onLate}) {
+    final waiter = Completer<T>();
+    void cancel() {
+      if (!waiter.isCompleted) {
+        waiter.completeError(StateError('Chat disconnected'));
+      }
+    }
+
+    _cancelWait = cancel;
+    final deadline = Timer(handshakeTimeout, () {
+      if (!waiter.isCompleted) {
+        waiter.completeError(TimeoutException('Chat connection timeout'));
+      }
+    });
+    _deadline = deadline;
+    unawaited(
+      future.then(
+        (value) {
+          if (waiter.isCompleted) {
+            onLate?.call(value);
+          } else {
+            waiter.complete(value);
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!waiter.isCompleted) waiter.completeError(error, stack);
+        },
+      ),
+    );
+    return waiter.future.whenComplete(() {
+      deadline.cancel();
+      if (identical(_cancelWait, cancel)) _cancelWait = null;
+    });
   }
 
   Future<void> _connect() async {
@@ -104,13 +140,10 @@ class SqbStompClient {
             '/${Random.secure().nextInt(1000).toString().padLeft(3, '0')}'
             '/${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}/websocket';
       }
-      final opening = _connector(target);
-      unawaited(
-        opening.then((socket) {
-          if (!current()) unawaited(socket.close());
-        }, onError: (Object _) {}),
+      final socket = await _bounded(
+        _connector(target),
+        onLate: (socket) => unawaited(socket.close()),
       );
-      final socket = await opening.timeout(handshakeTimeout);
       if (!current()) {
         unawaited(socket.close());
         return;
@@ -134,7 +167,7 @@ class SqbStompClient {
       _fallback = Timer(const Duration(milliseconds: 600), () {
         if (current() && !_sockJs) _sendConnect();
       });
-      await _handshake!.future.timeout(handshakeTimeout);
+      await _bounded(_handshake!.future);
     } catch (_) {
       if (current()) {
         lastError =
@@ -237,7 +270,14 @@ class SqbStompClient {
             }
           });
         case 'MESSAGE':
-          final callback = _subscriptions[frame.headers['destination']]?.$2;
+          // A broker may rewrite user destinations; subscription IDs stay stable.
+          final subscription = frame.headers['subscription'];
+          final callback = subscription == null
+              ? _subscriptions[frame.headers['destination']]?.$2
+              : _subscriptions.values
+                    .where((entry) => entry.$1 == subscription)
+                    .map((entry) => entry.$2)
+                    .firstOrNull;
           if (callback != null) {
             try {
               final body = jsonDecode(frame.body);
@@ -247,7 +287,7 @@ class SqbStompClient {
             }
           }
         case 'ERROR':
-          lastError = 'Máy chủ từ chối thao tác trò chuyện. Hãy tải lại để kiểm tra phiên và quyền.';
+          lastError = 'Không thể thực hiện. Hãy tải lại cuộc trò chuyện.';
           disconnect();
       }
     }
@@ -303,6 +343,9 @@ class SqbStompClient {
 
   void disconnect() {
     ++_generation;
+    _deadline?.cancel();
+    _cancelWait?.call();
+    _cancelWait = null;
     _fallback?.cancel();
     _heartbeat?.cancel();
     final socket = _socket;

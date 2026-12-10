@@ -7,6 +7,9 @@ class ChatMessageRemoval {
 
 /// Feature-local updates keep cached previews consistent with confirmed deletes.
 abstract final class ChatChanges {
+  static final _inbox = StreamController<String>.broadcast(sync: true);
+  static Stream<String> get inbox => _inbox.stream;
+  static void inboxChanged(String userId) => _inbox.add(userId);
   static final _removals = StreamController<ChatMessageRemoval>.broadcast(
     sync: true,
   );

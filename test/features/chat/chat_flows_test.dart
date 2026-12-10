@@ -30,10 +30,14 @@ class TestStomp extends SqbStompClient {
     : super(url: 'wss://test.invalid', tokenProvider: () async => null);
   final callbacks = <String, StompMessageCallback>{};
   bool connected = true, closed = false;
+  void Function()? onConnect;
   @override
   bool get isConnected => connected;
   @override
-  Future<void> connect() async {}
+  Future<void> connect() async {
+    onConnect?.call();
+  }
+
   @override
   Stream<StompConnectionState> get stateStream => const Stream.empty();
   @override
@@ -63,16 +67,19 @@ class TestChatRepository extends Fake implements ChatRepository {
   Completer<ChatMessagesResponse>? pending;
   AppFailure? fetchFailure, uploadFailure;
   List<ChatMessage>? cached;
-  int sends = 0, uploads = 0, clears = 0;
+  List<ChatMessage> serverMessages = [];
+  int sends = 0, uploads = 0, clears = 0, fetches = 0;
+  final readIds = <String>[];
   @override
   Future<ChatMessagesResponse> fetchMessages(
     String id, {
     String? after,
     int limit = 20,
   }) async {
+    fetches++;
     if (fetchFailure != null) throw fetchFailure!;
     return pending == null
-        ? const ChatMessagesResponse(conversationId: '1', messages: [])
+        ? ChatMessagesResponse(conversationId: '1', messages: serverMessages)
         : pending!.future;
   }
 
@@ -100,7 +107,10 @@ class TestChatRepository extends Fake implements ChatRepository {
   void sendReadStatus({
     required String conversationId,
     required String messageId,
-  }) {}
+  }) {
+    readIds.add(messageId);
+  }
+
   @override
   void sendTypingStatus({
     required String conversationId,
@@ -131,6 +141,9 @@ ChatDetailController controller(
   TestChatRepository r, {
   DraftStore? drafts,
   bool Function()? current,
+  Future<String?> Function()? readMarker,
+  Duration sendRefreshDelay = const Duration(milliseconds: 250),
+  Duration ackTimeout = const Duration(milliseconds: 20),
 }) => ChatDetailController(
   repository: r,
   draftStore: drafts ?? DraftStore(MemoryStore()),
@@ -139,7 +152,9 @@ ChatDetailController controller(
   conversationId: '1',
   partnerName: 'Bạn',
   isCurrent: current,
-  ackTimeout: const Duration(milliseconds: 20),
+  readMarker: readMarker,
+  sendRefreshDelay: sendRefreshDelay,
+  ackTimeout: ackTimeout,
 );
 Map<String, dynamic> message(
   int id, {
@@ -380,6 +395,236 @@ void main() {
       c.dispose();
     },
   );
+  test('Opening history sends one read receipt for newest incoming after connecting', () async {
+    final r = TestChatRepository();
+    r.pending = Completer()
+      ..complete(
+        ChatMessagesResponse(
+          conversationId: '1',
+          messages: [
+            ChatMessage.fromJson({...message(10), 'sender_id': 8}),
+            ChatMessage.fromJson({...message(11), 'sender_id': 8}),
+            ChatMessage.fromJson(message(12)),
+          ],
+        ),
+      );
+    r.stomp.connected = false;
+    r.stomp.onConnect = () {
+      expect(r.readIds, isEmpty);
+      r.stomp.connected = true;
+    };
+    final c = controller(r);
+    await c.initialize();
+    expect(r.readIds, ['11']);
+    await c.fetchFirstPage();
+    expect(r.readIds, ['11']);
+    r.stomp.emit({...message(13), 'sender_id': 8});
+    expect(r.readIds, ['11', '13']);
+    c.dispose();
+  });
+  test('Confirmed seen survives refresh, duplicate events and offline cached reopen', () async {
+    final r = TestChatRepository();
+    final page = ChatMessagesResponse(
+      conversationId: '1',
+      messages: [
+        ChatMessage.fromJson(message(11)),
+        ChatMessage.fromJson(message(12)),
+      ],
+    );
+    r.pending = Completer()..complete(page);
+    final c = controller(r);
+    await c.initialize();
+    r.stomp.emit({
+      'type': 'READ_RECEIPT',
+      'conversation_id': 1,
+      'message_id': 11,
+      'user_id': 8,
+    });
+    await c.fetchFirstPage();
+    r.stomp.emit(message(11));
+    r.stomp.emit({
+      'type': 'READ_RECEIPT',
+      'conversation_id': 1,
+      'message_id': 12,
+      'user_id': 7,
+    });
+    r.stomp.emit({
+      'type': 'READ_RECEIPT',
+      'conversation_id': 2,
+      'message_id': 12,
+      'user_id': 8,
+    });
+    expect(c.messages.singleWhere((m) => m.messageId == '11').isRead, isTrue);
+    expect(c.messages.singleWhere((m) => m.messageId == '12').isRead, isFalse);
+    await Future<void>.delayed(Duration.zero);
+    c.dispose();
+    r.fetchFailure = AppFailure.offline;
+    final reopened = controller(r);
+    await reopened.initialize();
+    expect(
+      reopened.messages.singleWhere((m) => m.messageId == '11').isRead,
+      isTrue,
+    );
+    expect(
+      reopened.messages.singleWhere((m) => m.messageId == '12').isRead,
+      isFalse,
+    );
+    reopened.dispose();
+  });
+  test(
+    'Receipt arriving before history is applied only through its confirmed ID',
+    () async {
+      final r = TestChatRepository()..pending = Completer();
+      final c = controller(r);
+      final opening = c.initialize();
+      await Future<void>.delayed(Duration.zero);
+      r.stomp.emit({
+        'type': 'READ_RECEIPT',
+        'conversation_id': 1,
+        'message_id': 11,
+        'reader_id': 8,
+      });
+      r.pending!.complete(
+        ChatMessagesResponse(
+          conversationId: '1',
+          messages: [
+            ChatMessage.fromJson(message(11)),
+            ChatMessage.fromJson(message(12)),
+          ],
+        ),
+      );
+      await opening;
+      expect(c.messages.singleWhere((m) => m.messageId == '11').isRead, isTrue);
+      expect(
+        c.messages.singleWhere((m) => m.messageId == '12').isRead,
+        isFalse,
+      );
+      c.dispose();
+    },
+  );
+  test('Background history completion does not mark messages seen', () async {
+    final r = TestChatRepository();
+    final c = controller(r);
+    await c.initialize();
+    r.pending = Completer();
+    final fetch = c.fetchFirstPage();
+    c.pause();
+    r.pending!.complete(
+      ChatMessagesResponse(
+        conversationId: '1',
+        messages: [
+          ChatMessage.fromJson({...message(11), 'sender_id': 8}),
+        ],
+      ),
+    );
+    await fetch;
+    expect(r.readIds, isEmpty);
+    r.stomp.onConnect = () => r.stomp.connected = true;
+    await c.reconnect();
+    expect(r.readIds, ['11']);
+    c.dispose();
+  });
+  for (final resume in [false, true]) {
+    test(
+      'Opening history across pause/resume ($resume) preserves read visibility',
+      () async {
+        final r = TestChatRepository()..pending = Completer();
+        var connections = 0;
+        r.stomp.onConnect = () {
+          connections++;
+          r.stomp.connected = true;
+        };
+        final c = controller(r);
+        final opening = c.initialize();
+        await Future<void>.delayed(Duration.zero);
+        c.pause();
+        if (resume) await c.reconnect();
+        r.pending!.complete(
+          ChatMessagesResponse(
+            conversationId: '1',
+            messages: [
+              ChatMessage.fromJson({...message(11), 'sender_id': 8}),
+            ],
+          ),
+        );
+        await opening;
+        expect(connections, resume ? 1 : 0);
+        expect(r.readIds, resume ? ['11'] : isEmpty);
+        c.dispose();
+      },
+    );
+  }
+  test('Send without sender echo refreshes history on the same controller without replay', () async {
+    final r = TestChatRepository();
+    final c = controller(
+      r,
+      sendRefreshDelay: const Duration(milliseconds: 2),
+      ackTimeout: const Duration(seconds: 1),
+    );
+    await c.initialize();
+    r.serverMessages = [ChatMessage.fromJson(message(11, content: 'Xin chào'))];
+    await c.sendTextMessage('Xin chào');
+    for (var i = 0; i < 80 && c.visibleMessages.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(c.visibleMessages.single.messageId, '11');
+    expect(c.messages.where((m) => m.messageId.isEmpty), hasLength(1));
+    expect(r.sends, 1);
+    expect(r.fetches, greaterThanOrEqualTo(2));
+    c.dispose();
+  });
+  test('Delayed server commit gets one bounded follow-up read, never a second SEND', () async {
+    final r = TestChatRepository();
+    final c = controller(r, sendRefreshDelay: const Duration(milliseconds: 2));
+    await c.initialize();
+    await c.sendTextMessage('Xin chào');
+    await Future<void>.delayed(const Duration(milliseconds: 8));
+    expect(c.visibleMessages, isEmpty);
+    r.serverMessages = [ChatMessage.fromJson(message(11, content: 'Xin chào'))];
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(c.visibleMessages.single.messageId, '11');
+    expect(r.sends, 1);
+    expect(r.fetches, 3);
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    expect(r.fetches, 3);
+    c.dispose();
+  });
+  test('Post-send refresh queued behind an older GET is not lost', () async {
+    final r = TestChatRepository();
+    final c = controller(
+      r,
+      sendRefreshDelay: const Duration(milliseconds: 2),
+      ackTimeout: const Duration(seconds: 1),
+    );
+    await c.initialize();
+    final oldRequest = Completer<ChatMessagesResponse>();
+    r.pending = oldRequest;
+    final refresh = c.fetchFirstPage();
+    await c.sendTextMessage('Xin chào');
+    await Future<void>.delayed(const Duration(milliseconds: 6));
+    r.pending = null;
+    r.serverMessages = [ChatMessage.fromJson(message(11, content: 'Xin chào'))];
+    oldRequest.complete(
+      const ChatMessagesResponse(conversationId: '1', messages: []),
+    );
+    await refresh;
+    for (var i = 0; i < 80 && c.visibleMessages.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(c.visibleMessages.single.messageId, '11');
+    expect(r.sends, 1);
+    c.dispose();
+  });
+  test('Disposing after SEND cancels the scheduled history read', () async {
+    final r = TestChatRepository();
+    final c = controller(r, sendRefreshDelay: const Duration(milliseconds: 5));
+    await c.initialize();
+    await c.sendTextMessage('Xin chào');
+    c.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(r.fetches, 1);
+    expect(r.sends, 1);
+  });
   test('Retry image preserves one bubble and local ID', () async {
     final r = TestChatRepository();
     final c = controller(r);

@@ -8,7 +8,9 @@ import '../../core/errors/app_failure.dart';
 import '../../core/widgets/app_network_image.dart';
 import '../../core/widgets/app_states.dart';
 import '../posts/paged_controller.dart';
+import '../posts/post_author_link.dart';
 import '../posts/post_card.dart';
+import '../posts/post_composer_sheet.dart';
 import '../posts/post_composer_screen.dart';
 import '../posts/post_detail_screen.dart';
 import '../posts/post_models.dart';
@@ -181,20 +183,19 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     (e) => e.withPost(p),
   );
   void _remove(int id) => _controller?.removeWhere((e) => e.post?.id == id);
-  void _open(Post p) => Navigator.of(context).push(
+  void _open(Post p, {String? action}) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => PostDetailScreen(
         id: p.id,
         initial: p,
+        initialAction: action,
         onChanged: _update,
         onUnavailable: () => _remove(p.id),
       ),
     ),
   );
   Future<void> _compose() async {
-    final id = await Navigator.of(
-      context,
-    ).push<int>(MaterialPageRoute(builder: (_) => const PostComposerScreen()));
+    final id = await showPostComposer(context);
     if (id == null || !mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Đã lưu bài viết.')));
@@ -226,70 +227,109 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     final c = _controller;
     if (c == null) return const AppLoadingState();
     final items = c.items.where(_visible).toList();
-    return RefreshIndicator(
+    return RefreshIndicator.noSpinner(
       onRefresh: _refresh,
       child: ListView.builder(
+        key: const PageStorageKey('home-feed'),
+        padding: EdgeInsets.only(
+          bottom: 20 + MediaQuery.paddingOf(context).bottom,
+        ),
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: items.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const PostSearchScreen(),
-                      ),
-                    ),
-                    icon: const Icon(Icons.search),
-                    label: const Text('Tìm bài viết'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _compose,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Bạn muốn chia sẻ điều gì?'),
-                  ),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
+                  Row(
                     children: [
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PostsListScreen(
-                              onChanged: _update,
-                              onUnavailable: _remove,
-                            ),
-                          ),
+                      Expanded(
+                        child: Text(
+                          'Bảng tin',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
-                        icon: const Icon(Icons.article_outlined),
-                        label: const Text('Bài của tôi'),
                       ),
                       TextButton.icon(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => PostsListScreen(
-                              videos: true,
-                              onChanged: _update,
-                              onUnavailable: _remove,
-                            ),
+                            builder: (_) => const PostSearchScreen(),
                           ),
                         ),
-                        icon: const Icon(Icons.video_library_outlined),
-                        label: const Text('Video bài giảng'),
+                        icon: const Icon(Icons.search, size: 20),
+                        label: const Text('Tìm bài viết'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSurface,
+                        ),
                       ),
-                      TextButton.icon(
-                        onPressed: _counting
-                            ? null
-                            : () => _checkNew(manual: true),
-                        icon: const Icon(Icons.update),
-                        label: const Text('Kiểm tra tin mới'),
+                      PopupMenuButton<String>(
+                        tooltip: 'Tùy chọn bảng tin',
+                        icon: const Icon(Icons.tune_rounded, size: 21),
+                        onSelected: (value) {
+                          if (value == 'new') {
+                            _checkNew(manual: true);
+                            return;
+                          }
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PostsListScreen(
+                                videos: value == 'videos',
+                                onChanged: _update,
+                                onUnavailable: _remove,
+                              ),
+                            ),
+                          );
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'mine',
+                            child: Text('Bài của tôi'),
+                          ),
+                          PopupMenuItem(
+                            value: 'videos',
+                            child: Text('Video bài giảng'),
+                          ),
+                          PopupMenuItem(
+                            value: 'new',
+                            child: Text('Kiểm tra tin mới'),
+                          ),
+                        ],
                       ),
                     ],
+                  ),
+                  InkWell(
+                    onTap: _compose,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          AppAvatar(name: '', size: 36),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Bạn muốn chia sẻ điều gì?',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.edit_square,
+                            size: 23,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   if (_newCount > 0)
                     FilledButton(
@@ -317,7 +357,8 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                           ),
                         ],
                       ),
-                  if (c.busy) const LinearProgressIndicator(),
+                  if (c.busy) const AppLoadingLine(),
+                  const Divider(height: 1),
                 ],
               ),
             );
@@ -363,6 +404,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
               onChanged: _update,
               onUnavailable: () => _remove(item.post!.id),
               onOpen: () => _open(item.post!),
+              onAction: (action) => _open(item.post!, action: action),
             );
           }
           final title = item.title.isNotEmpty
@@ -376,7 +418,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                 };
           return Card(
             key: ValueKey(item.id),
-            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            margin: EdgeInsets.zero,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -384,9 +426,12 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                 children: [
                   Row(
                     children: [
-                      AppAvatar(
-                        name: item.actor.name,
-                        imageUrl: item.actor.avatar,
+                      PostAuthorLink(
+                        author: item.actor,
+                        child: AppAvatar(
+                          name: item.actor.name,
+                          imageUrl: item.actor.avatar,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

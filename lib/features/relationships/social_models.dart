@@ -15,6 +15,11 @@ String socialId(Object? value) {
 
 String? socialText(Object? value) => value is String ? value : null;
 int? socialCount(Object? value) => value is int && value >= 0 ? value : null;
+String socialCountLabel(int? value) => value == null
+    ? '—'
+    : value > 99
+    ? '99+'
+    : value.toString();
 
 /// Unknown/missing flags remain unknown: never manufacture permission to write.
 bool? socialFlag(Object? value) => value is bool ? value : null;
@@ -68,21 +73,31 @@ enum RelationshipList {
 }
 
 class SocialPage<T> {
-  const SocialPage({required this.items, required this.hasNext, this.after});
+  const SocialPage({
+    required this.items,
+    required this.hasNext,
+    this.after,
+    this.totalCount,
+  });
   final List<T> items;
   final bool hasNext;
   final int? after;
+  final int? totalCount;
 
   factory SocialPage.decode(
     Object? value,
     T Function(Object?) decode, {
     String itemsKey = 'items',
+    String? totalKey,
   }) {
     final json = socialJson(value);
     final items = json[itemsKey];
     final pagination = socialJson(json['pagination']);
     final hasNext = pagination['has_next'];
     final after = pagination['after'];
+    final rawTotal = totalKey == null ? null : json[totalKey];
+    final total = socialCount(rawTotal);
+    if (rawTotal != null && total == null) throw AppFailure.invalidData;
     if (items is! List ||
         hasNext is! bool ||
         (after != null && after is! int) ||
@@ -93,9 +108,12 @@ class SocialPage<T> {
       items: items.map(decode).toList(),
       hasNext: hasNext,
       after: after as int?,
+      totalCount: total,
     );
   }
 }
+
+enum FriendRequestDirection { sent, received, none }
 
 class RelationshipStats {
   const RelationshipStats({
@@ -141,6 +159,7 @@ enum SocialAction {
   request('Kết bạn'),
   accept('Chấp nhận'),
   decline('Từ chối'),
+  cancelRequest('Hủy lời mời'),
   unfriend('Hủy kết bạn'),
   follow('Theo dõi'),
   unfollow('Bỏ theo dõi'),

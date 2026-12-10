@@ -113,9 +113,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     } on AppFailure catch (error) {
       if (!mounted || error.kind == FailureKind.cancelled) return;
       if (error.statusCode == 409 || error.code == '1010') {
-        setState(
-          () => state.error = 'Bạn đã trả lời câu này trước đó. Đang tải kết quả đã lưu trên máy chủ…',
-        );
+        setState(() => state.error = 'Đang tải…');
         await _reload();
       } else if (error.statusCode == 412) {
         setState(() {
@@ -125,15 +123,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
         await _reload();
       } else if (isUncertainWrite(error)) {
         // Không gửi lại; kiểm tra server đã ghi nhận câu trả lời chưa.
-        setState(
-          () => state.error =
-              'Chưa xác nhận được câu trả lời. Đang kiểm tra lại với máy chủ…',
-        );
+        setState(() => state.error = 'Đang kiểm tra…');
         await _reload();
         if (!mounted) return;
         final latest = _find(question.questionId);
         setState(
-          () => state.error = latest?.answered == true ? null : 'Máy chủ chưa ghi nhận câu trả lời. Bạn có thể bấm Trả lời lần nữa.',
+          () => state.error = latest?.answered == true
+              ? null
+              : 'Chưa lưu câu trả lời. Bạn có thể thử lại.',
         );
       } else {
         setState(() => state.error = error.message);
@@ -238,13 +235,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   (q) => q.answered || _states[q.questionId]?.result != null,
                 )
                 .length;
-            return RefreshIndicator(
+            return RefreshIndicator.noSpinner(
               onRefresh: _reload,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  if (controller.isLoading) const LinearProgressIndicator(),
+                  if (controller.isLoading) const AppLoadingLine(),
                   if (failure != null)
                     QbNotice(
                       message: failure.message,
@@ -399,10 +396,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
             ] else ...[
               const SizedBox(height: 8),
               if (correctKeys.isEmpty)
-                Text(
-                  'Máy chủ chưa cung cấp đáp án đúng cho câu này.',
-                  style: text.bodySmall,
-                )
+                Text('Chưa có đáp án cho câu này.', style: text.bodySmall)
               else
                 Text(
                   'Đáp án đúng: ${(correctKeys.toList()..sort()).join(', ')}',
@@ -560,7 +554,7 @@ class _RatingSheetState extends State<_RatingSheet> {
         16,
         0,
         16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
+        106 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -671,7 +665,7 @@ class _ReportSheetState extends State<_ReportSheet> {
         16,
         0,
         16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
+        106 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: SingleChildScrollView(
         child: Column(

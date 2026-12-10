@@ -17,8 +17,15 @@ import 'posts_list_screen.dart';
 import 'picker_recovery.dart';
 
 class PostComposerScreen extends StatefulWidget {
-  const PostComposerScreen({super.key, this.original});
+  const PostComposerScreen({
+    super.key,
+    this.original,
+    this.inSheet = false,
+    this.scrollController,
+  });
   final Post? original;
+  final bool inSheet;
+  final ScrollController? scrollController;
   @override
   State<PostComposerScreen> createState() => _PostComposerScreenState();
 }
@@ -164,7 +171,7 @@ class _PostComposerScreenState extends State<PostComposerScreen>
       builder: (context) => AlertDialog(
         title: const Text('Gửi lại bài viết?'),
         content: const Text(
-          'Chỉ tiếp tục nếu bạn đã kiểm tra bài của mình và xác nhận thao tác trước chưa được lưu. Gửi lại có thể tạo bài trùng nếu server xử lý chậm.',
+          'Kiểm tra bài đã đăng trước khi gửi lại để tránh trùng.',
         ),
         actions: [
           TextButton(
@@ -194,37 +201,85 @@ class _PostComposerScreenState extends State<PostComposerScreen>
   Widget build(BuildContext context) {
     final c = _controller;
     if (c == null || !c.ready) {
-      return const Scaffold(
-        body: AppLoadingState(message: 'Đang mở bản nháp…'),
-      );
+      return const Scaffold(body: AppLoadingState(message: 'Đang tải…'));
     }
     final locked = c.busy || c.uncertain || _picking;
     return PopScope(
       canPop: !c.busy && !_picking,
       child: Scaffold(
+        resizeToAvoidBottomInset: !widget.inSheet,
         appBar: AppBar(
+          leading: widget.inSheet
+              ? IconButton(
+                  tooltip: 'Đóng trình soạn bài',
+                  onPressed: c.busy || _picking
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close),
+                )
+              : null,
           title: Text(
             widget.original == null ? 'Tạo bài viết' : 'Sửa bài viết',
           ),
         ),
         body: SafeArea(
           child: ListView(
+            controller: widget.scrollController,
             padding: const EdgeInsets.all(16),
             children: [
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.public),
-                title: Text('Công khai'),
-                subtitle: Text('Tối đa 500 từ · 4 ảnh tĩnh'),
+              DropdownButtonFormField<String>(
+                key: ValueKey('post-visibility-${c.visibility}'),
+                initialValue: PostVisibility.fromValue(c.visibility)?.value,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Ai có thể xem bài viết?',
+                ),
+                hint: const Text('Chọn chế độ hiển thị'),
+                items: [
+                  for (final mode in PostVisibility.values)
+                    DropdownMenuItem(
+                      value: mode.value,
+                      child: Row(
+                        children: [
+                          Icon(switch (mode) {
+                            PostVisibility.public => Icons.public,
+                            PostVisibility.friends => Icons.people_outline,
+                            PostVisibility.onlyMe => Icons.lock_outline,
+                          }, size: 20),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              mode.label,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                onChanged: locked || !c.ready
+                    ? null
+                    : (value) {
+                        if (value != null) c.changeVisibility(value);
+                      },
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Tối đa 500 từ · 4 ảnh tĩnh'),
               ),
               TextField(
                 controller: _text,
                 enabled: !locked,
                 minLines: 5,
                 maxLines: 14,
+                style: Theme.of(context).textTheme.bodyLarge,
                 decoration: const InputDecoration(
                   hintText: 'Bạn muốn chia sẻ điều gì?',
-                  labelText: 'Nội dung bài viết',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
                 ),
                 onChanged: (value) {
                   c.changeContent(value);
@@ -301,9 +356,10 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                   child: Text(c.message!),
                 ),
               if (c.busy || _picking) ...[
-                LinearProgressIndicator(value: c.progress),
+                if (c.progress != null)
+                  LinearProgressIndicator(value: c.progress),
                 const SizedBox(height: 8),
-                const Text('Đang xử lý, vui lòng chờ…'),
+                const Text('Đang xử lý…'),
               ],
               const SizedBox(height: 16),
               if (c.uncertain) ...[

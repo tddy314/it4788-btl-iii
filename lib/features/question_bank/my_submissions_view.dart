@@ -1,3 +1,5 @@
+import '../../core/widgets/app_filter_chip.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -16,10 +18,29 @@ class MySubmissionsView extends StatefulWidget {
 }
 
 class _MySubmissionsViewState extends State<MySubmissionsView>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
   PagedListController<SubmissionSummary>? _controller;
   late QuestionBankRepository _repository;
   SessionStatus? _status;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _refreshVisible() {
+    if (!mounted || !_visible || ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    _controller?.refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshVisible();
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -27,7 +48,14 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_controller != null) return;
+    final wasVisible = _visible;
+    _visible = TickerMode.valuesOf(context).enabled;
+    if (_controller != null) {
+      if (_visible && !wasVisible) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _refreshVisible());
+      }
+      return;
+    }
     final dependencies = AppScope.of(context);
     _repository = QuestionBankRepository(dependencies.api);
     _controller = PagedListController<SubmissionSummary>(
@@ -59,11 +87,15 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
   Future<void> _open(String route, [Object? arguments]) async {
     final changed = await Navigator.of(context)
         .pushNamed(route, arguments: arguments);
-    if (changed == true && mounted) await _controller!.refresh();
+    if (mounted &&
+        (changed == true || route == QuestionBankRoutes.submission)) {
+      await _controller!.refresh();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
   }
@@ -114,7 +146,7 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
         for (final status in <SessionStatus?>[null, ...SessionStatus.filters])
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
+            child: AppFilterChip(
               label: Text(status?.label ?? 'Tất cả'),
               selected: _status == status,
               onSelected: (_) => _filter(status),
@@ -137,7 +169,7 @@ class _SubmissionCard extends StatelessWidget {
       if (item.classCode.isNotEmpty) 'Lớp ${item.classCode}',
     ].join(' · ');
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      margin: EdgeInsets.zero,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,

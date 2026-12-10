@@ -107,6 +107,7 @@ class SocialListController<T> extends ChangeNotifier {
   bool loaded = false;
   bool hasNext = false;
   int? after;
+  int? totalCount;
   AppFailure? failure;
   bool _disposed = false;
   int _generation = 0;
@@ -133,6 +134,13 @@ class SocialListController<T> extends ChangeNotifier {
         for (final item in page.items) idOf(item): item,
       };
       items = merged.values.toList();
+      totalCount =
+          page.totalCount ??
+          (!page.hasNext
+              ? items.length
+              : more
+              ? totalCount
+              : null);
       after = page.after;
       hasNext = page.hasNext;
       loaded = true;
@@ -145,6 +153,7 @@ class SocialListController<T> extends ChangeNotifier {
               error.kind == FailureKind.notFound)) {
         items = [];
         hasNext = false;
+        totalCount = null;
       }
     } catch (_) {
       if (current()) failure = AppFailure.invalidData;
@@ -160,7 +169,10 @@ class SocialListController<T> extends ChangeNotifier {
     _generation++;
     loading = false;
     failure = null;
-    if (!keepItems) items = [];
+    if (!keepItems) {
+      items = [];
+      totalCount = null;
+    }
     loaded = false;
     hasNext = false;
     after = null;

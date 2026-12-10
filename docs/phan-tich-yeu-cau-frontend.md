@@ -20,7 +20,7 @@ Cập nhật phạm vi ngày 20/10/2026: **bắt buộc đăng nhập trước k
 
 Chỉ làm frontend vẫn bao gồm quản lý trạng thái, validation, gọi API, phiên đăng nhập, upload ảnh/video, cache trên máy, chat realtime và xử lý lỗi. Không triển khai Spring Boot, cơ sở dữ liệu, Redis, thuật toán AI, kiểm tra đạo văn, tính điểm hay server duyệt câu hỏi.
 
-Vai trò chính của bản Android đầu tiên là **sinh viên**. Giảng viên duyệt câu hỏi trên hệ thống của thầy. Màn hình quản trị, duyệt đề và sinh đề thi cho giảng viên nằm ngoài phạm vi đề xuất hiện tại; PDF có liệt kê chúng là chức năng của toàn hệ thống nên cần đối chiếu cách chấm cho riêng nhóm mobile.
+**Đính chính ngày 04/12/2026:** frontend Android hỗ trợ cả sinh viên và giảng viên theo PDF. Việc tự giới hạn phía sinh viên trong bản phân tích cũ là suy diễn của AI, không phải yêu cầu người dùng. Giảng viên có giao diện duyệt/chỉnh sửa/chốt phiên, tạo/xem/xuất đề, AI hỗ trợ biên tập và đăng video bài giảng. Backend và trang quản trị hệ thống vẫn do thầy cung cấp; không coi giảng viên là admin.
 
 Hiện trạng mã nguồn: `lib/main.dart` và `test/widget_test.dart` vẫn là Flutter counter mẫu; chưa có màn hình nghiệp vụ, client API hay quản lý đăng nhập. `pubspec.yaml` mới có Flutter và Cupertino Icons. Manifest Android bản main chưa khai báo quyền Internet.
 

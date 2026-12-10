@@ -34,10 +34,16 @@ void main() {
     final connection = FakeConnection();
     final config = AppConfig();
     adapter = AuthAdapter();
-    adapter.respond = (options) async => response(
-      200,
-      options.path.endsWith('posts/10') ? postJson() : pageJson([]),
-    );
+    adapter.respond = (options) async => options.path.endsWith('conversations')
+        ? response(404, null)
+        : response(
+            200,
+            options.path.endsWith('users/me')
+                ? {'user_id': int.parse(testSession.userId), 'role': 'STUDENT'}
+                : options.path.endsWith('posts/10')
+                ? postJson()
+                : pageJson([]),
+          );
     dependencies = AppDependencies(
       config: config,
       session: session,
@@ -127,7 +133,7 @@ void main() {
       navigator.pushNamed(PostRoutes.detail, arguments: {'postId': 10});
       await tester.pumpAndSettle();
       expect(find.byType(PostDetailScreen), findsOneWidget);
-      expect(find.text('Thích'), findsNothing);
+      expect(find.byTooltip('Thích'), findsNothing);
       expect(find.text('Thử lại'), findsOneWidget);
       expect(adapter.requests.last.path, endsWith('posts/10'));
       expect(tester.takeException(), isNull);

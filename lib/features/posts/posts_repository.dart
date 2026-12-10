@@ -9,8 +9,20 @@ import 'post_models.dart';
 class PostsRepository {
   PostsRepository(this.api);
   final ApiClient api;
-  Future<Post> get(int id, {CancelToken? cancel}) =>
-      api.get('posts/$id', decode: Post.fromJson, cancelToken: cancel);
+  Future<Post> get(int id, {CancelToken? cancel}) => api.get(
+    'posts/$id',
+    decode: (data) {
+      final post = Post.fromJson(data);
+      if (!post.visibleTo(api.session.tokens?.userId)) {
+        throw const AppFailure(
+          FailureKind.forbidden,
+          'Không thể xem bài viết.',
+        );
+      }
+      return post;
+    },
+    cancelToken: cancel,
+  );
   Future<CursorPage<Post>> mine({int? after, CancelToken? cancel}) => api.get(
     'posts/me',
     query: {'limit': 20, 'after': ?after},
@@ -27,7 +39,9 @@ class PostsRepository {
     String content,
     List<PostMedia> media, {
     CancelToken? cancel,
+    String visibility = 'PUBLIC',
   }) {
+    validateVisibility(visibility);
     validatePost(content, media);
     if (media.any((m) => m.type != 'IMAGE')) {
       throw const AppFailure(
@@ -42,7 +56,7 @@ class PostsRepository {
       data: {
         'content': EmoteConverter.convert(content.trim()),
         'media_urls': media.map((e) => e.toJson()).toList(),
-        'visibility': 'PUBLIC',
+        'visibility': visibility,
         'post_type': 'SOCIAL_POST',
       },
       decode: Post.fromJson,
@@ -54,7 +68,9 @@ class PostsRepository {
     String content,
     List<PostMedia> media, {
     CancelToken? cancel,
+    String visibility = 'PUBLIC',
   }) {
+    validateVisibility(visibility);
     validatePost(content, media);
     return api.request(
       'posts/$id',
@@ -63,7 +79,7 @@ class PostsRepository {
       data: {
         'content': EmoteConverter.convert(content.trim()),
         'media_urls': media.map((e) => e.toJson()).toList(),
-        'visibility': 'PUBLIC',
+        'visibility': visibility,
       },
       decode: (v) {
         if (identifier(object(v)['post_id']) != id) {
@@ -92,6 +108,8 @@ class PostsRepository {
     int id, {
     int? after,
     int? parent,
+    String sort = 'newest',
+    int limit = 20,
     CancelToken? cancel,
   }) => api.get(
     'comments',
@@ -99,8 +117,8 @@ class PostsRepository {
     query: {
       'target_type': 'POST',
       'target_id': id,
-      'sort': 'newest',
-      'limit': 20,
+      'sort': sort,
+      'limit': limit,
       'after': ?after,
       'parent_comment_id': ?parent,
     },
@@ -162,6 +180,15 @@ class PostsRepository {
         identifier(object(v)['report_id']);
       },
     );
+  }
+
+  static void validateVisibility(String value) {
+    if (PostVisibility.fromValue(value) == null) {
+      throw const AppFailure(
+        FailureKind.rejected,
+        'Chọn chế độ hiển thị bài viết.',
+      );
+    }
   }
 
   static void validatePost(String content, List<PostMedia> media) {

@@ -246,7 +246,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
           !uploaded.contentType.startsWith('image/')) {
         throw const AppFailure(
           FailureKind.invalidData,
-          'Máy chủ không xác nhận đây là tệp ảnh.',
+          'Tệp ảnh không hợp lệ.',
         );
       }
       setState(() {
@@ -499,8 +499,9 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                   ],
                   if (_uploading) ...[
                     const SizedBox(height: 12),
-                    LinearProgressIndicator(value: _progress),
-                    const Text('Đang tải ảnh lên…'),
+                    if (_progress != null)
+                      LinearProgressIndicator(value: _progress),
+                    const Text('Đang tải…'),
                   ],
                   const SizedBox(height: 24),
                   AppButton(

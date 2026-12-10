@@ -96,6 +96,21 @@ class PostMedia {
   };
 }
 
+enum PostVisibility {
+  public('PUBLIC', 'Công khai'),
+  friends('FRIENDS', 'Bạn bè'),
+  onlyMe('ONLY_ME', 'Chỉ mình tôi');
+
+  const PostVisibility(this.value, this.label);
+  final String value, label;
+  static PostVisibility? fromValue(String value) {
+    for (final mode in values) {
+      if (mode.value == value) return mode;
+    }
+    return null;
+  }
+}
+
 class Post {
   const Post({
     required this.id,
@@ -111,14 +126,21 @@ class Post {
     this.updatedAt,
     this.subject = '',
     this.lecturerNote = '',
+    this.canEditLecturerNote = false,
   });
   final int id, reactCount, commentCount;
   final String content, type, visibility, subject, lecturerNote;
+  final bool canEditLecturerNote;
   final String? reaction;
   final PostAuthor author;
   final List<PostMedia> media;
   final DateTime? createdAt, updatedAt;
   bool get liked => reaction == 'LIKE';
+  // FRIENDS access is checked by the authenticated server endpoint. This
+  // additional local guard never displays another user's ONLY_ME snapshot.
+  bool visibleTo(String? userId) =>
+      visibility != 'ONLY_ME' ||
+      (userId != null && author.id?.toString() == userId);
   factory Post.fromJson(Object? value) {
     final json = object(value);
     return Post(
@@ -139,6 +161,7 @@ class Post {
       updatedAt: DateTime.tryParse(textValue(json['updated_at'])),
       subject: textValue(json['subject_name']),
       lecturerNote: textValue(json['lecturer_note']),
+      canEditLecturerNote: json['can_edit_lecturer_note'] == true,
     );
   }
   Map<String, dynamic> toJson() => {
@@ -155,12 +178,15 @@ class Post {
     'updated_at': updatedAt?.toIso8601String(),
     'subject_name': subject,
     'lecturer_note': lecturerNote,
+    'can_edit_lecturer_note': canEditLecturerNote,
   };
   Post withReaction(Reaction result) => Post.fromJson({
     ...toJson(),
     'my_reaction': result.mine,
     'react_count': result.total,
   });
+  Post withCommentCount(int total) =>
+      Post.fromJson({...toJson(), 'comment_count': total});
 }
 
 class Reaction {
@@ -184,13 +210,17 @@ class PostComment {
     this.createdAt,
     this.deleted = false,
     this.replyCount = 0,
+    this.parentId,
+    this.preview,
   });
   final int id, replyCount;
+  final int? parentId;
+  final PostComment? preview;
   final String content;
   final PostAuthor author;
   final DateTime? createdAt;
   final bool deleted;
-  factory PostComment.fromJson(Object? value) {
+  factory PostComment.fromJson(Object? value, {bool includePreview = true}) {
     final json = object(value);
     final hidden =
         json['deleted'] == true ||
@@ -203,6 +233,18 @@ class PostComment {
       createdAt: DateTime.tryParse(textValue(json['created_at'])),
       deleted: hidden,
       replyCount: count(json['reply_count']),
+      parentId: json['parent_comment_id'] == null
+          ? null
+          : identifier(json['parent_comment_id']),
+      preview:
+          includePreview &&
+              json['replies'] is List &&
+              (json['replies'] as List).isNotEmpty
+          ? PostComment.fromJson(
+              (json['replies'] as List).first,
+              includePreview: false,
+            )
+          : null,
     );
   }
 }
