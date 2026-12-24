@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../../core/storage/key_value_store.dart';
+import 'feed_background.dart';
 
-/// A device preference; contains no account or session data.
+/// Theme is device-wide. Feed backgrounds are local to each account.
 class AppearanceController extends ChangeNotifier {
+  final _backgrounds = <String, FeedBackgroundController>{};
+  FeedBackgroundController backgroundFor(String id) => _backgrounds.putIfAbsent(
+    id,
+    () => FeedBackgroundController(() => store, id),
+  );
   AppearanceController(KeyValueStore store) : _store = store;
   AppearanceController.preferences();
   KeyValueStore? _store;
   KeyValueStore get store => _store ??= PreferencesKeyValueStore();
   static const storageKey = 'sqb.appearance.mode';
-  ThemeMode _mode = ThemeMode.light;
+  ThemeMode _mode = ThemeMode.dark;
   bool _disposed = false, _saving = false;
   ThemeMode get mode => _mode;
   bool get saving => _saving;
@@ -18,7 +24,7 @@ class AppearanceController extends ChangeNotifier {
     try {
       final saved = await store.read(storageKey);
       if (_disposed) return;
-      _mode = saved == 'dark' ? ThemeMode.dark : ThemeMode.light;
+      _mode = saved == 'light' ? ThemeMode.light : ThemeMode.dark;
       notifyListeners();
     } catch (_) {
       // A preference read must not block startup or offline access.
@@ -45,6 +51,9 @@ class AppearanceController extends ChangeNotifier {
 
   @override
   void dispose() {
+    for (final background in _backgrounds.values) {
+      background.dispose();
+    }
     _disposed = true;
     super.dispose();
   }

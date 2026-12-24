@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it4788_btl/app/theme/app_theme.dart';
@@ -80,6 +81,17 @@ void main() {
     api.close();
     session.dispose();
     connection.dispose();
+  });
+
+  test('iPhone sends IOS to native login with its installation ID', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await auth.login('student@school.edu.vn', 'test-password');
+    final request = adapter.requests.single;
+    expect(request.path, 'auth/native/login');
+    expect(request.data['platform'], 'IOS');
+    expect(request.data['device_id'], await DeviceIdentity(deviceStore).getId());
+    expect(session.tokens?.userId, '7');
   });
 
   test('Login validates before network, does not trim password and reuses installation ID', () async {
@@ -225,6 +237,53 @@ void main() {
       expect(adapter.requests.length, 2);
     },
   );
+
+  test(
+    'A hung push cleanup and logout request cannot block local logout',
+    () async {
+      await auth.login('student@school.edu.vn', 'password');
+      final pushCleanup = Completer<void>();
+      final server = Completer<ResponseBody>();
+      final pending = AuthController(
+        repository: repository,
+        session: session,
+        beforeLogout: (cancel) {
+          unawaited(cancel.whenCancel.then((_) => pushCleanup.complete()));
+          return pushCleanup.future;
+        },
+      );
+      addTearDown(pending.dispose);
+      adapter.respond = (_) => server.future;
+      try {
+        await pending.logout().timeout(const Duration(seconds: 6));
+        expect(session.hasSession, isFalse);
+        expect(pending.busy, isFalse);
+        expect(pending.message, 'Đã đăng xuất trên thiết bị này.');
+        expect(
+          adapter.requests.where((r) => r.path == 'auth/native/logout'),
+          hasLength(1),
+        );
+      } finally {
+        server.complete(response(200, null));
+      }
+    },
+  );
+
+  test('A gateway error during refresh preserves the session even with an auth code', () async {
+    await auth.login('student@school.edu.vn', 'password');
+    adapter.respond = (_) async => response(502, null, code: '9998');
+    await expectLater(
+      auth.refresh(session.tokens!),
+      throwsA(
+        isA<AppFailure>().having(
+          (error) => error.kind,
+          'kind',
+          FailureKind.server,
+        ),
+      ),
+    );
+    expect(session.hasSession, isTrue);
+  });
 
   test(
     'Issued passwords are preserved while new passwords follow PDF p.23',

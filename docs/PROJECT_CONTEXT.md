@@ -1,6 +1,6 @@
 # Context hiện tại của dự án SQB
 
-> Cập nhật: **10/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
+> Cập nhật **24/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
 
 ## 1. Đọc trước khi nhận việc
 
@@ -9,7 +9,7 @@
 - Phải đăng nhập mới xem bảng tin và tương tác, không có guest. Offline không làm mất phiên đang còn hợp lệ; vẫn xem dữ liệu đã cache đúng tài khoản. Logout phải hoạt động khi offline.
 - Giao diện đã đổi từ hướng Facebook sang **Threads trên điện thoại**. Không khôi phục thiết kế tím/xanh nhiều card cũ.
 - Có cả luồng sinh viên và giảng viên. Ghi chép cũ loại toàn bộ lecturer khỏi phạm vi đã được các yêu cầu sau cập nhật; hiện code có `features/lecturer`.
-- Người dùng hiện yêu cầu **nghiên cứu minigame và đưa vào kế hoạch xem xét**. Chưa có yêu cầu triển khai toàn bộ game. Có API không đồng nghĩa phải làm mọi chức năng của hệ thống.
+- Minigame đã chuyển sang triển khai cho sinh viên theo yêu cầu 24/12. Giữ backend của thầy, không tự mô phỏng kết quả hay cộng điểm.
 - Không xây backend/database/admin, thuật toán AI, iOS hay chức năng ngoài phạm vi chỉ để làm app giống Threads.
 
 ## 2. Nguồn đặc tả và thứ tự đối chiếu
@@ -19,7 +19,7 @@
 3. Swagger trực tiếp: <https://snsqb.duckdns.org/api/v1/docs/openapi.json>. UI: <https://snsqb.duckdns.org/api/v1/swagger-ui/index.html>.
 4. Code, test và phản hồi API thực tế. Khi tài liệu mâu thuẫn, ghi rõ giới hạn; không tự invent endpoint/enum hoặc giả quyền ở client.
 
-Base URL: `https://snsqb.duckdns.org/api/v1/`. Đã tải Swagger thành công **10/12/2026**; bản đối chiếu cục bộ ở `.dart_tool/context-dec10-openapi.json` (file tạm, có thể không được chia sẻ qua Git). Server từng trả 502/timeout; không kết luận tài khoản sai từ lỗi gateway. Không ghi mật khẩu/token vào tài liệu, fixture hoặc log.
+Base URL: `https://snsqb.duckdns.org/api/v1/`. Đã tải Swagger thành công **24/12/2026**; bản đối chiếu cục bộ ở `.dart_tool/games-current.json` (file tạm, có thể không được chia sẻ qua Git). Server từng trả 502/timeout; không kết luận tài khoản sai từ lỗi gateway. Không ghi mật khẩu/token vào tài liệu, fixture hoặc log.
 
 ## 3. Bản đồ code và phần cần tái sử dụng
 
@@ -44,33 +44,48 @@ Không sửa phần dùng chung để tiện cho một feature. Nếu không dù
 
 | Nhóm | Hành vi hiện tại | Giới hạn cần nhớ |
 | --- | --- | --- |
-| Đăng nhập/phiên | Đăng nhập, validation, quản lý phiên, đổi mật khẩu, logout cục bộ khi offline | Không gọi 502 là sai mật khẩu; không xóa phiên vì mất mạng; kiểm tra lại trên máy thật |
+| Đăng nhập/phiên | Đăng nhập, đổi mật khẩu, đăng xuất cục bộ ngay khi đã biết mất mạng. Hủy push/đăng xuất server giới hạn 2 giây mỗi bước nếu app còn thấy kết nối | Bỏ response của phiên cũ kể cả đăng nhập lại cùng ID. Lỗi 502 không làm mất phiên. Nếu xóa khóa secure storage lỗi, thử ghi đè bản ghi rỗng |
 | Bài viết | Tạo/sửa/xóa, media, tìm bài, Like optimistic/rollback, chi tiết, bài trên hồ sơ dùng cùng PostCard | PUBLIC/FRIENDS/ONLY_ME; quyền server quyết định, không hiện bài riêng tư của người khác |
 | Bình luận | Chi tiết dạng trang Threads, mỗi cấp phản hồi phân trang riêng; preview mới nhất; lọc mới nhất/cũ nhất; xóa có đồng bộ trang cha/counter | Không render cả cây, không Like bình luận hoặc lọc phổ biến giả |
 | Hồ sơ/quan hệ | Hồ sơ, bạn bè/lời mời/follow/block và tìm người; gửi hiện Hủy lời mời, nhận hiện Xác nhận | Số đếm dùng tổng API, >99 hiện 99+; phiên đề xuất chỉ trên hồ sơ chính mình |
+| Huy hiệu | Hồ sơ mình/người khác → bộ sưu tập, danh mục, chi tiết và tiêu chí; thông báo có đích BADGE mở chi tiết | Đọc theo `badges/me`, `badges/users/{userId}`, `badges`, `badges/{badgeId}`; trạng thái ngừng trao lấy từ server |
+| Giao diện V4 | FeedScreen, PostCard, AppShell, AppGlassSurface và AppTheme đã cập nhật | Hai chế độ, kính mờ, chỉ báo tab xanh băng và nút tạo bài riêng. Giữ API và phạm vi minigame |
+| Ảnh nền bảng tin | Cài đặt → Ảnh nền bảng tin. Mặc định bật Kính xanh, tôn trọng trạng thái đã lưu và nhớ ảnh sau khi tắt, lưu theo tài khoản trên thiết bị | AppearanceController và FeedBanner dùng assets cục bộ, không đổi API |
+| Thiết bị | Cài đặt → Thiết bị đăng nhập, liệt kê, đăng xuất và xóa thiết bị khác | Bảo vệ thiết bị hiện tại bằng cờ server, xác nhận trước ghi và GET đối soát khi chưa rõ kết quả |
 | Đề xuất SV | Chọn lớp, soạn/nộp và theo dõi kết quả; nháp; chi tiết phiên của mình | 3–5 câu/lần; dưới 4 khóa xóa câu. Mức tự tin 0–4, 0 hợp lệ; giới hạn đáp án đọc QuestionValidation + Swagger, không tự đoán |
-| Luyện tập | Kho bộ câu hỏi đã chốt theo môn, mở câu hỏi, trả lời/đánh giá/báo lỗi | Không tự chấm bằng đáp án cache. Không khẳng định thấy mọi bộ của toàn hệ thống; server lọc quyền |
-| Giảng viên | Duyệt/sửa trước chốt, lớp phụ trách/tạo lớp và thao tác theo quyền API, đề thi/xuất file, bài giảng; tab Câu hỏi theo môn dùng kho luyện tập sẵn có | RESOLVED chỉ đọc; role lấy users/me, không suy từ email. Có màn AI refinement nhưng không tự mở rộng phần thuật toán/backend |
+| Luyện tập | Kho bộ câu hỏi đã chốt theo môn, mở câu hỏi, trả lời/đánh giá/báo lỗi, xem thống kê sau khi trả lời | Thống kê lấy từ `questions/{questionId}/statistics`; server lọc quyền và quyết định kết quả chấm |
+| Giảng viên | Duyệt/sửa trước chốt, đối chiếu cảnh báo trùng, yêu cầu dò lại theo cờ server, quản lý chủ đề theo môn và gán/gỡ chủ đề khi biên tập; lớp, đề thi/xuất file, bài giảng | RESOLVED chỉ đọc; role lấy users/me. Cập nhật chủ đề gửi version API đã trả và tải lại khi 412. Đọc chủ đề đang dùng qua `subjects/{subjectId}/topics` |
 | Tạo đề | Chọn môn/lớp/số câu/tỷ lệ; đọc stock theo độ khó trước POST, báo thiếu cụ thể, giữ form | Đã xác minh cấu hình mặc định thiếu câu nhận 400; chưa nghiệm thu tạo đề thành công thật với cấu hình khác |
 | Chat | Chat 1–1, lịch sử/cache, text/ảnh, trạng thái đọc/typing theo hợp đồng; đọc lại lịch sử sau gửi để thấy tin mới | Không ghép tin bằng nội dung/thời gian, không replay SEND, không dựng công cụ đối chiếu ID cho người dùng; cần tiếp tục nghiệm thu hai máy thật |
-| Thông báo | API server + lời mời nhận + comment trực tiếp của người khác trên bài mình + đề xuất thuộc lớp GV + kết quả RESOLVED của SV | Tổng hợp tối đa 100, hiện dần 20; mục bổ sung mặc định đã đọc, không cộng chấm đỏ; unread/badge theo API server |
+| Thông báo | API server + lời mời nhận + comment trực tiếp của người khác trên bài mình + đề xuất thuộc lớp GV + kết quả RESOLVED của SV. Có màn đọc chi tiết tổng kết, trừ điểm, báo cáo và kiểm duyệt | `GET notifications/{id}` dùng ID server; mục bổ sung mặc định đã đọc, không cộng chấm đỏ. `FRIEND_ACCEPTED` và `COMMENT_REPLY` hiện được khai báo trong enum server |
 | Push ngoài app | Có PushCoordinator, Firebase config bằng dart-define, presenter và deep link | Chưa có cấu hình đúng project server từ thầy và chưa nghiệm thu nền/đóng app; tab thông báo có dữ liệu không chứng minh push hoạt động |
-| Minigame | **Chưa có module game trong app**; đã nghiên cứu Swagger/PDF | Không đánh dấu hoàn thiện chỉ vì đã có confidence, rate hoặc report |
+| Minigame | lib/features/games với Khám phá, Lịch sử và Xếp hạng | Xem chi tiết mục 6. Chưa nghiệm thu với server bằng tài khoản thật |
 
 ### Các quyết định dễ bị làm sai
 
 - **Đề thi GV tạo** nằm trong `lecturer/exams/my-exams`, không tự trở thành bộ luyện tập SV. Swagger 10/12 vẫn chỉ công bố xem/xuất đề cho GV tạo đề và Admin; chưa thấy API sinh viên lấy đề được giao.
 - **Câu hỏi theo môn của GV** là danh sách bộ đã chốt từ practice-catalog, không phải API toàn bộ câu APPROVED của riêng một lớp. Chưa có API đúng phạm vi đó; người dùng cần dữ liệu server đầy đủ, không thay bằng lịch sử cục bộ.
-- **Like bình luận:** ReactRequest mô tả COMMENT nhưng enum ngày 10/12 chỉ POST/SESSION/QUESTION/BADGE_AWARD. Chưa được tự gửi COMMENT ngoài schema hoặc dựng tim/số tim giả. API sửa bình luận tồn tại cũng không tự mở phạm vi sửa/đính kèm media nếu chưa được chốt theo PDF.
+- **Like bình luận:** ReactRequest mô tả COMMENT nhưng enum ngày 14/12 chỉ POST/SESSION/QUESTION/BADGE_AWARD. Chờ backend bổ sung hợp đồng COMMENT. Sửa/đính kèm ảnh bình luận vẫn theo giới hạn PDF hiện hành.
 - **Thông báo tổng hợp:** không theo dõi phản hồi bình luận của mình trên bài người khác; không đoán sự kiện đồng ý kết bạn khi không có nguồn. Ưu tiên server khi nhận diện cùng sự kiện chính xác. Mất mạng giữ cache; mất quyền bỏ dữ liệu; không polling liên tục.
 - API thông báo từng rỗng dù nguồn nghiệp vụ có sự kiện; không khẳng định backend đã phát push chỉ vì app tự tổng hợp được danh sách.
 
 ## 5. Style giao diện và văn phong bắt buộc
 
-- Bố cục Threads mobile: danh sách phẳng, avatar tròn, đường phân cách mảnh; Sáng nền trắng/chữ gần đen, Tối gần đen/chữ sáng. Dùng ColorScheme cho màu feature.
-- Font đang dùng: **Roboto có sẵn Android**. Inter là tài nguyên cũ còn giữ; không tự đổi font hoặc tải font lúc chạy, không gọi Roboto là font chính thức Threads.
-- Thanh dưới nổi bo tròn/glass: Bảng tin, Ngân hàng, Bạn bè, nút tạo bài ở giữa, Thông báo, Tin nhắn, Cá nhân. Thanh hiện trên các trang con sau đăng nhập, không trên đăng nhập; không dựng thanh trùng. Sheet/dialog/ô nhập phải tránh bị thanh và bàn phím che.
+- Ảnh nền cuộn cùng phần đầu bảng tin. Hai ảnh chụp CC0 từ Wikimedia Commons đã thu nhỏ gồm [Sân bóng](https://commons.wikimedia.org/wiki/File:2009-365-10_Sunset_on_the_Hoop_(3186039611).jpg) và [Bình minh](https://commons.wikimedia.org/wiki/File:Forest_sunrise.jpg). Kính xanh dùng đúng PNG đính kèm, thay bản JPG. Ngọn lửa dùng assets/games/streak.png do ImageGen tạo.
+
+- Bố cục tham khảo Threads mobile: danh sách phẳng, avatar tròn, đường phân cách mảnh, tông xám trung tính ở hai chế độ. Đầu bảng tin V4 có logo SQB trái, tìm và tùy chọn trong cụm kính cạnh lối tắt chat. Soạn nhanh ở hàng dưới. Tên môn là thông tin phụ dưới nội dung, với biểu tượng màu nhấn. Dùng ColorScheme cho màu feature.
+- **Giới hạn API 24/12/2026.** Chỉ dùng API hiện có cho chức năng nghiệp vụ, không dựng dữ liệu thay backend hoặc gọi endpoint tự đoán. Xem [bảng kiểm API](API_AUDIT.md) đối chiếu OpenAPI 1.0.0 tại /api/v1/docs/openapi.json. Các thao tác UI cục bộ như vuốt tab không cần endpoint. Giữ phân biệt thông báo tổng hợp từ dữ liệu API thật với thông báo server. Không gửi COMMENT lên react. Danh sách trò chuyện ẩn nội dung last_message khi revoked=true, không lưu bản xem trước cũ từ phản hồi đó.
+
+- **Vuốt ngang 24/12/2026.** Trên trang gốc, vuốt trái sang tab kế tiếp và vuốt phải về tab trước theo thứ tự Bảng tin → Ngân hàng → Bạn bè → Thông báo → Tin nhắn → Cá nhân. Dừng ở hai đầu. Dùng lại AppShell._select và IndexedStack để giữ trạng thái. Ưu tiên vùng cuộn ngang con. Riêng TabBarView Ngân hàng của sinh viên và giảng viên ở trang gốc chuyển mục bằng chạm tiêu đề, còn trang riêng giữ cách vuốt cũ. Không gắn thao tác này lên trang chi tiết hay trình soạn.
+
+- **Mẫu sáu tab chốt 24/12/2026.** Nền đen và kính khói viền nhẹ, xanh băng cho mục chọn, chữ Inter thường và số thẳng. Giữ Bodoni cho chuỗi điểm danh. Ảnh sóng kính cục bộ ở đầu bảng tin theo tùy chọn và sau avatar khi chưa có ảnh bìa. Ngân hàng và Thông báo dùng bộ lọc chung GlassFilters. Giữ đủ trạng thái nghiệp vụ, chỉ hiện tổng phiên của bộ lọc khi đã tải hết và không dùng cache. Nhấn giữ thông tin phụ để xem lớp và ngày. Bạn bè mở hội thoại bằng conversations/direct, Hủy kết bạn nằm trong menu ba chấm có xác nhận. Tin nhắn dùng thời gian cập nhật từ API. Chỉ xem trước tối đa ba huy hiệu của chính mình từ badges/me khi có dữ liệu, không tạo huy hiệu mẫu. Giữ trang bộ sưu tập đầy đủ.
+
+- **Đồng bộ theo Trò chơi 24/12/2026.** Mặc định Tối khi chưa có lựa chọn, tôn trọng Sáng/Tối đã lưu. Nền đen ở chế độ tối, tiêu đề giữa trên Ngân hàng, Bạn bè, Cá nhân, Thông báo và Tin nhắn. Bảng tin giữ ảnh tùy chọn. Tách thanh điều hướng khỏi vùng nội dung trên cả trang con. Ngọn lửa nằm dưới hàng tab trong vùng riêng bên phải, chế độ sáng dùng khung đen bo góc cho chuỗi ngày.
+
+- Giao diện 24/12/2026 dùng kính xanh băng cho thanh nổi và nút hành động. Giữ danh sách phẳng ở Bảng tin, Ngân hàng, Bạn bè, Thông báo, Tin nhắn và Cá nhân. Đăng nhập dùng ảnh kính SQB. Trò chơi có ngọn lửa kính, lịch tuần, thẻ vân tay, lịch sử và xếp hạng. Dùng Inter cho giao diện chính và Bodoni Moda Italic cho chuỗi ngày. Font và hình minh họa được đóng gói cục bộ.
+- Thanh dưới nổi bo tròn/glass: Bảng tin, Ngân hàng, Bạn bè, Thông báo, Tin nhắn, Cá nhân. Nút tạo bài tách riêng bên phải. Thanh hiện trên các trang con sau đăng nhập, không trên đăng nhập; không dựng thanh trùng. Sheet/dialog/ô nhập phải tránh bị thanh và bàn phím che.
 - Tim bài viết đã thích đỏ `#EF3340`, kể cả chờ API; comment icon dùng PostCommentIcon chung. Icon và số cạnh nhau, không thêm nhãn tương tác rườm rà.
+- Thông báo dùng hàng phẳng và chấm đỏ cho mục chưa đọc. Tên người gửi và nội dung hỗ trợ cỡ chữ hệ thống.
 - Không animation loading/spinner. Dùng trạng thái tĩnh, RefreshIndicator.noSpinner. Cho phép chuyển động glass/chọn tab, tôn trọng giảm chuyển động; tiến độ upload chỉ khi có số liệu thật.
 - Câu chữ **ngắn, tự nhiên, tiếng Việt**: “Đang tải”, “Thành công”, “Chưa gửi được”, “Không có kết nối mạng”. Lỗi validation có thể nói rõ cách sửa, ví dụ thiếu số câu theo độ khó.
 - Không lộ “máy chủ đã xác nhận”, “đang xác định vai trò”, mã phiên/ID kỹ thuật, exception/token, hàng trạng thái đối soát chat. Không thông báo thành công giả để đổi lấy câu chữ ngắn.
@@ -82,38 +97,65 @@ Không sửa phần dùng chung để tiện cho một feature. Nếu không dù
 
 | Ưu tiên | Việc | Trạng thái / cách hoàn tất |
 | --- | --- | --- |
-| P0 | Nghiệm thu Android thật và offline | Chưa có bằng chứng nghiệm thu đầy đủ. Hai tài khoản/hai máy: mất mạng trước/trong ghi, logout offline, mở lại cache, A→B, token hết hạn, media/quyền, màn nhỏ |
+| P1 | Ảnh nền | Thử ba ảnh ở Sáng/Tối trên Android nhỏ, đổi tài khoản, bật lại khi offline và kiểm tra khung cắt, vuốt bảng tin, mở trình soạn từ trang con và kiểm tra vùng chạm khi có bàn phím |
+| P0 | Nghiệm thu Android thật và offline | Hai tài khoản/hai máy. Bật máy bay rồi đăng xuất và mở lại app. Giữ Wi‑Fi nhưng ngắt Internet khi gửi, bật lại và kiểm tra không ghi trùng. Đổi A→B và A→đăng xuất→A khi còn request. Thử token bị thu hồi, quyền media bị từ chối và màn nhỏ |
 | P0 | Push nền/đóng app | Có code nhưng thiếu cấu hình đúng server. Nhận cấu hình client từ thầy, xác minh FID/token/Android permission, gửi thật và bấm mở đúng đích; không xây backend thay |
 | P0 | Tạo đề xuyên suốt | Thử cấu hình phù hợp stock trong môi trường test, xác minh danh sách/chi tiết/xuất; không tạo hàng loạt đề hoặc sửa tỷ lệ người dùng âm thầm |
 | P0 | Thông báo và counter thật | Test client đã có. Cần tạo comment/lời mời/duyệt giữa hai máy, thêm/xóa reply nhiều cấp, phân trang và refresh; tách lỗi backend khỏi lỗi client |
 | P1 | Chat đọc/gửi/hai thiết bị | Xác nhận tin xuất hiện ngay, không double, trạng thái đọc và chấm đỏ đồng bộ, reconnect/offline/đổi tài khoản; giữ chống replay |
-| P1 | Rà PDF–Swagger–code sau merge | Kiểm tra từng chức năng được giao, ghi lại thiếu thực tế; endpoint mới không tự trở thành feature mới. Không tuyên bố đạt 70% từ số test |
-| P2 | Minigame / điểm danh / xếp hạng | Đã có API, mới ở mức đề xuất nghiên cứu. Chốt phạm vi module/đầu vào trước khi code; ưu tiên mục đơn giản, ít phụ thuộc |
+| P1 | Nghiệm thu các luồng Swagger bổ sung 14/12 | Dùng tài khoản có huy hiệu và thông báo chi tiết, ít nhất hai thiết bị cho quản lý phiên, giảng viên có cảnh báo trùng và môn được phân công để kiểm tra thực tế |
+| Cần chốt thêm | API mở rộng ngoài luồng hiện tại | Swagger còn có tìm kiếm đã lưu, trạng thái online, kho chat ẩn, cửa hàng vật phẩm và API ảnh bằng chứng báo cáo. Nhóm chat, xóa tài khoản, sửa/ảnh bình luận và admin theo giới hạn hiện có |
+| P1 | Nghiệm thu trò chơi | Thử trên Android bằng tài khoản sinh viên, phiên thứ Bảy, trường hợp đóng lúc 22 giờ, mất mạng, kết quả sau chấm và chuyển học kỳ |
 | Phụ thuộc backend | SV xem đề được GV giao; sửa đề đã tạo; ngân hàng APPROVED theo lớp; Like comment | Chưa thấy hợp đồng đầy đủ trong Swagger hiện tại. Theo dõi API mới; không tự giả lập quyền/kết quả hoặc xây backend |
 
-### Phương án minigame để thành viên nhận tiếp
+### Hiện trạng trò chơi sinh viên
 
-Đề xuất entry **Trò chơi** trong Ngân hàng, không thêm vị trí thứ tám ở thanh dưới. Giữ style Threads, chia Khám phá / Lịch sử / Xếp hạng. Chưa tạo các tab này trong code.
+Mở **Trò chơi** từ biểu tượng lửa trên bảng tin hoặc nút tay cầm trong Ngân hàng sinh viên. Kiểm tra users/me trước khi tải trò chơi. Ba tab Khám phá, Lịch sử, Xếp hạng. Chuỗi tuần chỉ đánh dấu những ngày suy ra từ today, last_check_in_date và current_streak. Không tạo số liệu khi chưa tải được.
 
-| Mục | Luồng UI đề xuất | API / lưu ý |
+| Mục | Luồng UI | API / lưu ý |
 | --- | --- | --- |
 | Điểm danh | Hiện streak và trạng thái hôm nay → Điểm danh → cập nhật theo server | GET/POST `games/check-in`; không tự cộng xu hoặc đánh dấu thành công khi offline |
 | Game 1 | Chọn lớp đang học → dự đoán số SV nộp ngày mai → Gửi một lần | GET `games/prediction/game-1/classes`, POST `games/prediction/participants`; schema count 1..1.000.000, chốt trước 22:00 theo tài liệu, server quyết định |
 | Game 2 | Từ chi tiết phiên của mình → số câu AI/tự làm dự đoán được duyệt | POST `games/prediction/approved-questions`; không vượt số câu từng nhóm; đọc điều kiện phiên/đã tham gia từ server |
 | Game 3 | Tận dụng confidence 0–4 ở đề xuất → xem kết quả lịch sử | Chưa thấy endpoint đặt riêng; `games/my-predictions` trả outcome và có thể có đánh giá từng câu. PDF trang 30 nói 10 câu nhưng app đã chốt 3–5: cần xác minh, không tự đổi giới hạn đề xuất |
 | Game 4 | Chọn môn → dự đoán quy mô ngân hàng cuối kỳ | POST `games/prediction/bank-size`, count >=0; một lần/môn; không dựng sửa/hủy nếu không có API |
-| Game 5 | Báo lỗi trong câu hỏi, liên kết đánh giá 0 sao theo PDF → GV thẩm định → theo dõi kết quả | PUT `questions/{id}/report`, POST `questions/{id}/ratings/{ratingUserId}/review-error`; cần đọc payload mới và đối chiếu code rating/report hiện tại trước triển khai; không tự cộng/trừ điểm |
+| Game 5 | Thợ săn lỗi xem phiếu đã gửi và trạng thái xử lý | GET games/error-reports/mine, page từ 0. Giữ luồng báo lỗi trong Luyện tập, không tự gửi đánh giá 0 sao hoặc suy diễn quyết định duyệt. Chưa có giao diện xét phiếu mới của GV |
 | Game 6 | Phiên đang mở → đọc các câu → chọn câu nghi do AI → xem lại → Nộp một lần | GET `games/prediction/active-session`, POST `games/prediction/submit`; dùng start/end từ API, 404 không có phiên là empty state; gửi selected_llm_question_ids, không tự tạo bộ 7 câu |
-| Lịch sử/xếp hạng | PENDING/RESOLVED, kết quả từ server; lọc học kỳ/môn, vị trí mình | GET `games/my-predictions`, `games/leaderboard`, `games/leaderboard/search`; cursor khác kiểu phải đọc schema, không áp dụng ID số cho mọi endpoint |
+| Lịch sử/xếp hạng | PENDING/RESOLVED, lọc hạng học kỳ/môn, vị trí mình | GET games/my-predictions và games/leaderboard, dùng pagination.after và has_next. Chưa thêm tìm người trong bảng xếp hạng |
 
-Thứ tự đề xuất: điểm danh + lịch sử/xếp hạng → Game 1/4 → Game 2 → Game 6 → làm rõ Game 3/5. Đây là đề xuất kỹ thuật, không phải phân công đã chốt. Không gửi các POST chơi game lên tài khoản thật chỉ để thăm dò. Mọi lượt chơi phải giữ nháp, chặn nhấn lặp, không auto replay khi timeout; hết giờ/đã tham gia/thiếu dữ liệu là trạng thái thường gặp.
+Nháp dự đoán lưu theo tài khoản, loại và đối tượng trong DraftStore, thêm ngày Việt Nam cho Game 1. Đọc lại trạng thái lớp hoặc lịch sử, tối đa 20 trang x 50 lượt, chặn cursor lặp và không tự gửi lại POST. Game 4 chỉ chặn trước theo PENDING cùng môn vì lịch sử không chỉ rõ học kỳ. Server quyết định hạn và điều kiện cuối. Không POST lên tài khoản thật để thử.
 
 ## 7. Kiểm thử và APK đang có
+
+- **Hồ sơ 24/12/2026.** Tab hồ sơ của chính mình bỏ tiêu đề Cá nhân, giữ nhãn trợ năng cho điều hướng. Ảnh bìa từ hồ sơ hoặc nền kính mặc định, avatar phải, tên trái, số quan hệ nhỏ có thể chạm. Bài viết cuộn cùng hồ sơ qua GET users/{userId}/posts. Xem thông tin mở chi tiết, lớp học hoặc không gian giảng viên theo vai trò và danh sách chặn. Giữ lối mở huy hiệu và phiên của sinh viên. Không sao chép liên kết Instagram, gợi ý hoặc đăng lại khi chưa có API tương ứng. Ảnh output/tab-profile.png dùng dữ liệu kiểm thử.
+
+- **APK hồ sơ 24/12/2026.** build/app/outputs/flutter-apk/app-1.0.0.apk, 50760205 byte, SHA-256 30F0236BB95C14E7BFCCF75F0E9C26AAC300F933D9C83932F0E950FF2C9C489F trùng app-release.apk. Release ARM32/ARM64, kiểm tra thư viện, ảnh, font và chữ ký v2 bằng khóa debug dự án đạt. Sau cập nhật hai ca điều hướng qua Xem thông tin, 423 kiểm thử đạt, analyze sạch. Xem .dart_tool/profile-verified-{analysis,full}.log, thread-final-{build,signature,preview}.log. Chưa cài trên thiết bị. Tiếp theo thử cuộn, vuốt, ảnh bìa và quyền đọc bài với tài khoản thật trên Android. Phạm vi rà tĩnh trong docs/API_AUDIT.md.
+
+- **APK sáu tab trước khi sửa hồ sơ 24/12/2026** thay bản đồng bộ trước đó tại build/app/outputs/flutter-apk/app-1.0.0.apk. Release ARM32/ARM64, 50727437 byte, SHA-256 12ED67A559AF49746AE4BAABF661D319C982F6E0098C8224D75C14D51C769751 trùng app-release.apk. Kiểm tra chữ ký v2 bằng khóa debug dự án, hai thư viện mỗi ABI, ảnh và font đạt. Analyze sạch. Sau một lượt timeout khi đồng hồ máy nhảy, chạy lại 419/419 đạt, gồm mở chat bạn bè và kiểm tra trạng thái phiên. Xem .dart_tool/ice-analysis.log, ice-recheck.log, ice-build.log và ice-signature.log. Ảnh output/tab-*.png từ widget test dữ liệu mẫu. ADB không thấy thiết bị, chưa cài. Tiếp theo kiểm tra với tài khoản thật trên Android, nhất là thao tác nhắn tin, ảnh bìa và huy hiệu.
+
+- **Bản đồng bộ giao diện trước đó 24/12/2026** thay APK cùng ngày tại build/app/outputs/flutter-apk/app-1.0.0.apk. Release ARM32/ARM64, 50727437 byte, SHA-256 8C9102C10D47FD9853EEEAA3AB43BD6F635697A1290B752BC096815A9EA27053 khớp app-release.apk. Đã kiểm tra chữ ký v2 bằng khóa debug dự án, thư viện native, ảnh và font. 418 kiểm thử đạt, analyze sạch. Log .dart_tool/unified-full.log, unified-analysis.log, unified-release.log và unified-signature.log. Ảnh widget mẫu output/games-explore.png và games-explore-light.png. ADB không có thiết bị, chưa cài. Tiếp theo kiểm tra trên điện thoại ở hai chế độ và khi tăng cỡ chữ.
+
+- **Bản trước 24/12/2026** thay bản 19/12 tại build/app/outputs/flutter-apk/app-1.0.0.apk, release ARM32/ARM64, 50727437 byte. SHA-256 8281270EB5BB5C26056570FF32369D46712F9FDFDBB0FF39F63189754EB476E1 khớp app-release.apk. Chữ ký v2 đạt với khóa debug của dự án. Đã kiểm tra thư viện native và đối chiếu ảnh, font trong APK. Mặc định dùng assets/backgrounds/glass.png do người dùng gửi, giữ lựa chọn đã lưu. 417 kiểm thử đạt, dart analyze lib test sạch. ADB không có thiết bị, chưa cài. Cần thử trên điện thoại và kiểm chứng với tài khoản sinh viên thật.
+
+- Log trong .dart_tool gồm crystal-verified.log, crystal-verified-analysis.log, crystal-final-build.log và crystal-signature.log. Ảnh output/games-explore.png, games-home.png và redesign-login.png từ widget test dữ liệu mẫu. Chưa thử ghi dữ liệu lên server thật.
+
+### Các bản trước
+
+- 23/12/2026, giao diện V4. Toàn bộ 405 kiểm thử đạt, dart analyze lib test sạch (.dart_tool/v4-all-final.log, v4-verified-analyze.log). Ảnh output/sqb-v4-light.png và output/sqb-v4-dark.png từ widget với dữ liệu mẫu và font Inter thay Roboto trong test. Chưa build, cài hay nghiệm thu V4 trên Android.
+
+- 23/12/2026. 19 kiểm thử test/ui và auth_application_test đạt sau thay ảnh (.dart_tool/bg-real-tests.log). Chưa build hoặc cài APK mới. APK 19/12 chưa có ảnh nền.
+
+- Bản release 19/12/2026 ở `build/app/outputs/flutter-apk/app-1.0.0.apk`. Kích thước 43464096 byte. SHA-256 `01CEFDE02132961AE305D27FE11B67CBD7FC551D413583DD91D3D37DF0DF0C49` khớp app-release.apk. Có libapp.so và libflutter.so cho ARM32 và ARM64. Chữ ký APK đã xác minh, dùng khóa debug hiện có của dự án. Chưa cài hoặc chạy trên Android vì ADB không có thiết bị kết nối.
+- Chạy lại toàn bộ kiểm thử, 402 ca đạt. Dart analyze sạch. Gradle assembleRelease hoàn tất trong 575,7 giây sau khi khai báo rõ compile SDK 37.0. Log nằm ở .dart_tool/release-dec18-tests.log, .dart_tool/release-dec18-analyze.log, .dart_tool/release-dec18-sdk37-build.log và .dart_tool/release-dec19-signature.log.
 
 - Bằng chứng gần nhất ngày 08/12: analyze `lib`/`test` sạch; bộ lecturer/notifications/posts/question_bank có 200 ca đạt và một ca mới sai finder, đã sửa finder và chạy lại riêng ca đó đạt. Không gọi đây là lần chạy lại toàn repo hoặc nghiệm thu máy thật. Xem ghi chép và log trong AGENTS.md; `.dart_tool` không được bảo đảm có trên máy thành viên khác.
 - Ca hồi quy quan trọng: phản hồi xóa 1→0; tổng phản hồi phân trang không lấy độ dài trang; response GET cũ không ghi đè số mới/Like; comment bị xóa không còn tombstone trong danh sách; thông báo cache/đổi tài khoản/giới hạn 100/đúng lớp và kết quả duyệt một phần.
 - APK điện thoại gần nhất được ghi nhận: `build/app/outputs/flutter-apk/app-1.0.0.apk`, build **08/12/2026 14:22**, **43.283.228 byte**, SHA256 `E59189DA3B016A79EC5BF004D381B545497BD34F79684C32A129FEB2C21A4A78`. ARM32 + ARM64, chữ ký v2 đã kiểm tra. Chưa có minigame. Chưa cài/kiểm thử bản đó trên điện thoại thật trong lượt build.
 - Không coi `app-1.0.1.apk` cũ hoặc debug x86_64 là bản điện thoại mới. Code thay đổi không tự cập nhật máy ảo/APK; chỉ ghi “đã build/cài” khi lệnh thực sự thành công.
+- Thay đổi 14/12 chưa build APK hoặc cài lên máy ảo/điện thoại. Đã tải OpenAPI công khai, chưa gọi API xác thực hoặc ghi dữ liệu thật trong lượt này.
+- Kiểm chứng 14/12: `dart analyze lib test` sạch và **173 ca hồi quy đạt**, gồm 7 ca mới. Lượt chạy toàn bộ trước lần sửa cuối có 393 ca đạt và 2 ca lỗi ở đăng xuất từ Cài đặt và đối soát sau timeout của thiết bị. Cả hai ca đều đạt khi chạy lại cùng bộ hồi quy. Log `.dart_tool/swagger-dec14-regression-analyze.log`, `.dart_tool/swagger-dec14-regression-tests.log` và `.dart_tool/swagger-dec14-verified-tests.log`.
+- Kiểm chứng giao diện 15/12. **396 kiểm thử đạt** và `dart analyze lib test` sạch. Có ca Bảng tin rộng 320 px, cỡ chữ 200%, kiểm tra vùng bấm tìm và tùy chọn. Đã xem ảnh Bảng tin sáng/tối render từ widget với dữ liệu mẫu ở `.dart_tool/sqb-feed-light.png` và `.dart_tool/sqb-feed-dark.png`. Log `.dart_tool/sqb-style-tests.log` và `.dart_tool/sqb-style-analyze.log`. Chưa build/cài APK hoặc nghiệm thu trên thiết bị.
+- Kiểm chứng chịu lỗi 15/12. **402 kiểm thử đạt**, `dart analyze lib test` và `git diff --check` sạch. Có ca đăng xuất từ Cài đặt khi mất mạng, hai bước mạng không phản hồi, lỗi 502 chứa mã xác thực, xóa khóa lưu phiên thất bại, response phiên trước đến sau khi đăng nhập lại cùng ID, sự kiện mạng đến trước kết quả kiểm tra cũ và thử lại thông báo khi vẫn offline rồi khi có mạng. Log `.dart_tool/resilience-verified-tests.log` và `.dart_tool/resilience-verified-analyze.log`. ADB không có thiết bị kết nối. Lượt này chưa build/cài APK hoặc thử server với tài khoản thật.
 - Lệnh tham khảo: `flutter analyze`; `flutter test` với phạm vi phù hợp; `flutter build apk --release --target-platform android-arm,android-arm64`. Copy tên giao sau build thành công, kiểm tra hash/chữ ký/ABI. Chỉ build/cài khi nhiệm vụ yêu cầu, không build chỉ vì sửa tài liệu.
 
 ## 8. Quy trình cập nhật file này sau mỗi lần code
@@ -131,5 +173,15 @@ Thứ tự đề xuất: điểm danh + lịch sử/xếp hạng → Game 1/4 �
 
 | Ngày | Nội dung | Kiểm chứng / việc tiếp theo |
 | --- | --- | --- |
+| 24/12/2026 | Hồ sơ cuộn cùng bài viết, vuốt tab, đối chiếu API và ẩn nội dung đã thu hồi ở danh sách chat | 423 ca đạt, APK đã xác minh, chờ thử thiết bị |
+| 24/12/2026 | Chốt sáu tab kính khói, chat bạn bè và hồ sơ | 419 ca đạt, analyze sạch, APK đã xác minh, chờ thử thiết bị |
+| 24/12/2026 | Đồng bộ giao diện và tách hình, chữ, thanh dưới | 418 ca đạt, analyze sạch, đã build và kiểm tra APK. Chưa cài |
+| 24/12/2026 | Trò chơi sinh viên, nền kính và giao diện các tab chính | 417 ca đạt, analyze sạch, APK đã xác minh. Tiếp theo kiểm tra thiết bị và phiên chơi thật |
+| 23/12/2026 | V4 cập nhật AppShell, AppTheme, AppGlassSurface, FeedScreen và PostCard | 405 ca đạt, analyze sạch. Chưa build/cài. Tiếp theo kiểm tra thanh kính và ảnh nền trên Android |
+| 23/12/2026 | Thêm feed_background.dart, background_settings.dart, ảnh trong assets/backgrounds và kiểm thử lưu, lỗi ghi, đổi tài khoản | 19 ca đạt. Tiếp theo kiểm tra trên Android, chưa build/cài APK |
+| 19/12/2026 | Chạy lại kiểm thử và xuất APK release ARM32/ARM64 sau khi sửa khai báo compile SDK 37.0 | 402 ca đạt, analyze sạch, kiểm tra chữ ký và thư viện native đạt. Chưa cài lên thiết bị |
+| 15/12/2026 | Rà chịu lỗi phiên, mạng và thử lại. Giới hạn chờ khi đăng xuất, bỏ phản hồi từ phiên cũ, giữ trạng thái mạng mới nhất và sửa thử lại ở các màn đọc Swagger | 402 kiểm thử đạt và analyze sạch, chưa có Android kết nối. Nghiệm thu thiết bị bằng kịch bản P0 ở mục 6 |
+| 15/12/2026 | Tinh chỉnh theme sáng/tối, thanh điều hướng, bố cục bài viết, Bảng tin và Thông báo theo ảnh tham chiếu | 396 kiểm thử đạt, analyze sạch, đã xem ảnh mẫu hai chế độ. Kiểm tra trên Android khi có APK của lượt này |
+| 14/12/2026 | Tích hợp thống kê, huy hiệu, chi tiết thông báo, thiết bị, chủ đề và đối sánh câu trùng vào các màn Android hiện có | Analyze sạch, 173 ca hồi quy đạt. Tiếp theo nghiệm thu API có xác thực theo mục 6. Chưa build/cài APK |
 | 10/12/2026 | Tạo context này, nối quy tắc cập nhật trong AGENTS.md; rà code hiện có, tài liệu phân công và Swagger mới | Swagger HTTP 200, có games/check-in và leaderboard/search; enum ReactRequest vẫn thiếu COMMENT. Chỉ sửa tài liệu, không triển khai game, không chạy lại test/build/cài APK. Tiếp theo ưu tiên nghiệm thu các luồng P0 và chốt phạm vi game nếu nhóm nhận làm |
 | 08/12/2026 | Tab GV Câu hỏi theo môn; thông báo tổng hợp; kiểm tra stock tạo đề; sửa sheet đánh giá bị che nút | Xem mục 7 và AGENTS.md. GET thật bằng GV test mở catalog và nội dung thành công; cấu hình tạo đề mặc định thiếu câu nhận 400; APK ARM đã build, chưa nghiệm thu máy thật |

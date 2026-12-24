@@ -60,6 +60,27 @@ void main() {
       ); // ID giữ nguyên khi thử lại
     });
 
+    test(
+      'Revoked last message never exposes stale text in the list or cache',
+      () {
+        final item = ConversationItem.fromJson({
+          'conversation_id': 8,
+          'type': 'DIRECT',
+          'last_message': {
+            'message_id': 21,
+            'revoked': true,
+            'content': 'old secret',
+          },
+        });
+        expect(item.lastMessageContent, 'Tin nhắn đã được thu hồi.');
+        expect(item.lastMessageId, '21');
+        expect(item.toJson().toString(), isNot(contains('old secret')));
+        expect(
+          ConversationItem.fromJson(item.toJson()).lastMessageContent,
+          item.lastMessageContent,
+        );
+      },
+    );
     test('ConversationItem correctly parses unread_count and last_message', () {
       final json = {
         'conversation_id': 'conv_99',

@@ -298,6 +298,7 @@ class _PostCardState extends State<PostCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final bodyStyle = theme.textTheme.bodyLarge?.copyWith(height: 1.36);
     final liked = _pendingLike ?? _post.liked;
     final total =
         (_post.reactCount +
@@ -317,7 +318,7 @@ class _PostCardState extends State<PostCard> {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -331,7 +332,7 @@ class _PostCardState extends State<PostCard> {
                     child: AppAvatar(
                       imageUrl: _post.author.avatar,
                       name: _post.author.name,
-                      size: 36,
+                      size: 40,
                     ),
                   ),
                 ),
@@ -342,13 +343,12 @@ class _PostCardState extends State<PostCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: PostAuthorLink(
                             author: _post.author,
                             child: Padding(
-                              padding: const EdgeInsets.only(top: 3, bottom: 4),
+                              padding: const EdgeInsets.symmetric(vertical: 4),
                               child: Text(
                                 _post.author.name.isEmpty
                                     ? 'Người dùng'
@@ -357,7 +357,8 @@ class _PostCardState extends State<PostCard> {
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
-                                  letterSpacing: -.2,
+                                  letterSpacing: -.25,
+                                  fontSize: 15,
                                 ),
                               ),
                             ),
@@ -383,7 +384,7 @@ class _PostCardState extends State<PostCard> {
                           ),
                         if (_post.createdAt != null)
                           Padding(
-                            padding: const EdgeInsets.only(top: 4, left: 6),
+                            padding: const EdgeInsets.only(left: 6),
                             child: Tooltip(
                               message: postTime(_post.createdAt),
                               child: Text(
@@ -455,43 +456,23 @@ class _PostCardState extends State<PostCard> {
                           ),
                       ],
                     ),
-                    if (_post.subject.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _post.subject,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.secondary,
-                            ),
-                          ),
-                        ),
-                      ),
                     if (_post.content.isNotEmpty) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 2),
                       if (_expanded)
-                        Text(_post.content, style: theme.textTheme.bodyLarge)
+                        Text(_post.content, style: bodyStyle)
                       else
                         LayoutBuilder(
                           builder: (context, constraints) {
                             final clipped = _needsExpansion(
                               constraints.maxWidth,
-                              theme.textTheme.bodyLarge,
+                              bodyStyle,
                             );
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   _post.content,
-                                  style: theme.textTheme.bodyLarge,
+                                  style: bodyStyle,
                                   maxLines: 5,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -506,6 +487,30 @@ class _PostCardState extends State<PostCard> {
                           },
                         ),
                     ],
+                    if (_post.subject.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 7),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.school_outlined,
+                              size: 15,
+                              color: theme.colorScheme.secondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                _post.subject,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.secondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (_post.media.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       if (_post.media.length == 1)
@@ -542,9 +547,9 @@ class _PostCardState extends State<PostCard> {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Wrap(
-                      spacing: 12,
+                      spacing: 8,
                       children: [
                         Tooltip(
                           message: _reconcile

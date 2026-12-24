@@ -174,6 +174,35 @@ class NotificationItem {
   };
 }
 
+class NotificationDetail {
+  const NotificationDetail({
+    required this.item,
+    required this.confirmedQuestions,
+  });
+
+  final NotificationItem item;
+  final List<({String subject, String snippet, num? points})>
+  confirmedQuestions;
+
+  factory NotificationDetail.fromJson(Object? data) {
+    if (data is! Map<String, dynamic>) throw AppFailure.invalidData;
+    final metadata = data['metadata'];
+    final questions = metadata is Map ? metadata['confirmed_questions'] : null;
+    return NotificationDetail(
+      item: NotificationItem.fromJson(data),
+      confirmedQuestions: [
+        if (questions is List)
+          for (final question in questions.whereType<Map>())
+            (
+              subject: question['subject_name'] as String? ?? '',
+              snippet: question['question_snippet'] as String? ?? '',
+              points: question['points'] as num?,
+            ),
+      ],
+    );
+  }
+}
+
 class NotificationListResponse {
   const NotificationListResponse({
     required this.items,

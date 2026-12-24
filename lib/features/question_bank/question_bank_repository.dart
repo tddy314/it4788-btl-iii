@@ -12,6 +12,17 @@ class QuestionBankRepository {
 
   static const pageSize = 20;
 
+  Future<QuestionStatistics> statistics(
+    int questionId, {
+    CancelToken? cancelToken,
+  }) => _describe(
+    () => api.get(
+      'questions/$questionId/statistics',
+      cancelToken: cancelToken,
+      decode: QuestionStatistics.fromJson,
+    ),
+  );
+
   Future<List<CourseClassOption>> enrolledClasses({CancelToken? cancelToken}) =>
       _describe(
         () => api.get(

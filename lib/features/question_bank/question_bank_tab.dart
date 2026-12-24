@@ -1,3 +1,7 @@
+import '../../app/app_shell.dart';
+import '../../core/widgets/app_glass_surface.dart';
+import '../games/games_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import 'my_submissions_view.dart';
@@ -14,16 +18,29 @@ class QuestionBankTab extends StatelessWidget {
       children: [
         Material(
           color: Theme.of(context).colorScheme.surface,
-          child: const TabBar(
-            tabs: [
-              Tab(text: 'Đề xuất của tôi'),
-              Tab(text: 'Luyện tập'),
+          child: Row(
+            children: [
+              const Expanded(
+                child: TabBar(
+                  tabs: [
+                    Tab(text: 'Đề xuất của tôi'),
+                    Tab(text: 'Luyện tập'),
+                  ],
+                ),
+              ),
+              GlassAction(
+                tooltip: 'Trò chơi',
+                onPressed: () => openGames(context),
+                icon: const Icon(Icons.sports_esports_outlined),
+              ),
+              const SizedBox(width: 8),
             ],
           ),
         ),
-        const Expanded(
+        Expanded(
           child: TabBarView(
-            children: [MySubmissionsView(), PracticeCatalogView()],
+            physics: AppShell.nestedTabPhysics(context),
+            children: const [MySubmissionsView(), PracticeCatalogView()],
           ),
         ),
       ],

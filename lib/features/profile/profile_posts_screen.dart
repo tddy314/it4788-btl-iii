@@ -19,9 +19,13 @@ class ProfilePostsScreen extends StatefulWidget {
     super.key,
     required this.userId,
     required this.changes,
+    this.header,
+    this.refreshHeader,
   });
   final String userId;
   final SocialChanges changes;
+  final Widget? header;
+  final Future<void> Function()? refreshHeader;
   @override
   State<ProfilePostsScreen> createState() => _ProfilePostsScreenState();
 }
@@ -154,17 +158,24 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
   Widget build(BuildContext context) {
     final list = _list;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.userId == widget.changes.userId
-              ? 'Bài viết của tôi'
-              : 'Bài viết',
-        ),
-      ),
+      appBar: widget.header != null
+          ? null
+          : AppBar(
+              title: Text(
+                widget.userId == widget.changes.userId
+                    ? 'Bài viết của tôi'
+                    : 'Bài viết',
+              ),
+            ),
       body: list == null
           ? const AppLoadingState()
           : RefreshIndicator.noSpinner(
-              onRefresh: list.refresh,
+              onRefresh: () async {
+                await Future.wait<void>([
+                  list.refresh(),
+                  if (widget.refreshHeader != null) widget.refreshHeader!(),
+                ]);
+              },
               child: ListView.builder(
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -173,6 +184,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                   if (index == 0) {
                     return Column(
                       children: [
+                        if (widget.header != null) widget.header!,
                         if (list.busy) const AppLoadingLine(),
                         if (list.failure != null)
                           AppErrorState(

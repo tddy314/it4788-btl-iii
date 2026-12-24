@@ -1,3 +1,4 @@
+import '../../../core/widgets/app_glass_surface.dart';
 import '../../../core/widgets/app_filter_chip.dart';
 
 import 'package:flutter/material.dart';
@@ -109,73 +110,59 @@ class _NotificationsTabState extends State<NotificationsTab> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(title),
+            centerTitle: true,
+
+            leading: GlassAction(
+              tooltip: 'Đoạn chat',
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              onPressed: () {
+                Navigator.of(context).pushNamed('/conversations');
+              },
+            ),
+            title: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
             actions: [
               if (unread > 0)
-                IconButton(
+                GlassAction(
                   tooltip: 'Đánh dấu tất cả là đã đọc',
                   icon: const Icon(Icons.done_all_rounded),
                   onPressed: controller.isMarkingAllRead
                       ? null
                       : () => controller.markAllAsRead(),
                 ),
-              IconButton(
-                tooltip: 'Đoạn chat',
-                icon: const Icon(Icons.chat_bubble_outline_rounded),
-                onPressed: () {
-                  Navigator.of(context).pushNamed('/conversations');
-                },
-              ),
-              IconButton(
+              GlassAction(
                 tooltip: 'Cài đặt thông báo',
                 icon: const Icon(Icons.settings_outlined),
                 onPressed: () {
                   Navigator.of(context).pushNamed('/settings/push');
                 },
               ),
+              const SizedBox(width: 8),
             ],
           ),
           body: Column(
             children: [
-              // Thanh lọc danh mục thông báo
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    AppFilterChip(
-                      label: const Text('Tất cả'),
-                      selected: _selectedFilter == NotificationFilter.all,
-                      onSelected: (_) => setState(
-                        () => _selectedFilter = NotificationFilter.all,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    AppFilterChip(
-                      label: Text(
-                        unread > 0 ? 'Chưa đọc ($unread)' : 'Chưa đọc',
-                      ),
-                      selected: _selectedFilter == NotificationFilter.unread,
-                      onSelected: (_) => setState(
-                        () => _selectedFilter = NotificationFilter.unread,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    AppFilterChip(
-                      avatar: const Icon(Icons.school_outlined, size: 16),
-                      label: const Text('Ngân hàng đề'),
-                      selected: _selectedFilter == NotificationFilter.academic,
-                      onSelected: (_) => setState(
-                        () => _selectedFilter = NotificationFilter.academic,
-                      ),
-                    ),
-                  ],
-                ),
+              GlassFilters<NotificationFilter>(
+                options: const [
+                  NotificationFilter.all,
+                  NotificationFilter.unread,
+                  NotificationFilter.academic,
+                ],
+                selected: _selectedFilter,
+                label: (v) => v == NotificationFilter.all
+                    ? 'Tất cả'
+                    : v == NotificationFilter.academic
+                    ? 'Ngân hàng đề'
+                    : unread > 0
+                    ? 'Chưa đọc ($unread)'
+                    : 'Chưa đọc',
+                choose: (v) => setState(() => _selectedFilter = v),
               ),
-              const Divider(height: 1),
               if (controller.errorMessage != null && _mergedItems.isNotEmpty)
                 MaterialBanner(
                   content: Text(controller.errorMessage!),

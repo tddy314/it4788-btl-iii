@@ -444,6 +444,14 @@ class _PracticeScreenState extends State<PracticeScreen> {
                         : 'Xem đánh giá',
                   ),
                 ),
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    QuestionBankRoutes.statistics,
+                    arguments: question.questionId,
+                  ),
+                  icon: const Icon(Icons.bar_chart),
+                  label: const Text('Thống kê'),
+                ),
               ],
             ),
           ],

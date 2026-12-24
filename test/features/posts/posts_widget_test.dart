@@ -177,7 +177,7 @@ void main() {
   );
 
   testWidgets(
-    'Center compose sheet keeps selected tab and restores draft on reopening',
+    'Separate compose button keeps selected tab and restores draft on reopening',
     (tester) async {
       small(tester);
       adapter.respond = (_) async => response(200, pageJson([]));
@@ -203,7 +203,7 @@ void main() {
       final bar = tester.getRect(find.byType(NavigationBar));
       expect(
         tester.getCenter(find.byTooltip('Tạo bài viết')).dx,
-        closeTo(bar.center.dx, 1),
+        greaterThan(bar.right),
       );
       await tester.tap(find.byTooltip('Tạo bài viết'));
       await tester.pumpAndSettle();

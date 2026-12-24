@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../badges/badges_screen.dart';
 import '../../../profile/profile_models.dart';
 import '../../../question_bank/question_bank_tab.dart';
 import '../../models/notification_item.dart';
 import 'session_notification_screen.dart';
 import 'lecturer_session_notification_screen.dart';
+import 'notification_detail_screen.dart';
 
 class NotificationDeepLinkHandler {
   static final _opening = Expando<bool>();
@@ -13,9 +15,31 @@ class NotificationDeepLinkHandler {
     NotificationItem item,
   ) async {
     final target = item.target;
-    if (target == null) return;
     final navigator = Navigator.of(context);
     if (_opening[navigator] == true) return;
+    if (!item.isSupplemental &&
+        RegExp(r'^[1-9][0-9]*$').hasMatch(item.notificationId) &&
+        (target == null ||
+            const {
+              'GAME5_SEMESTER_RECAP',
+              'QUESTION_ERROR_PENALTY',
+              'REPORT_REVIEWED',
+              'MODERATION_NOTICE',
+            }.contains(item.type.toUpperCase()))) {
+      _opening[navigator] = true;
+      try {
+        await navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                NotificationDetailScreen(notificationId: item.notificationId),
+          ),
+        );
+      } finally {
+        _opening[navigator] = false;
+      }
+      return;
+    }
+    if (target == null) return;
     if (!RegExp(r'^[1-9][0-9]*$').hasMatch(target.id)) {
       _unavailable(context);
       return;
@@ -23,6 +47,13 @@ class NotificationDeepLinkHandler {
     _opening[navigator] = true;
     try {
       switch (target.type.toUpperCase()) {
+        case 'BADGE':
+          await navigator.push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  BadgesScreen.detail(badgeId: int.parse(target.id)),
+            ),
+          );
         case 'LECTURER_SESSION':
           if (!item.isSupplemental) {
             _unavailable(context);

@@ -1,0 +1,73 @@
+name: Build SQB for iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/ios-sqb]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.7'
+          cache: true
+
+      - name: Verify sources
+        run: |
+          flutter pub get --enforce-lockfile
+          dart analyze lib test
+          flutter test --no-pub test/ui/iphone_test.dart test/features/auth/auth_test.dart test/features/posts/media_draft_test.dart
+          plutil -lint ios/Runner/Info.plist ios/Runner/Runner.entitlements
+
+      - name: Build release for physical iPhones without signing
+        run: flutter build ios --release --no-codesign --no-pub
+
+      - name: Verify device build and package IPA for local signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          info="$app/Info.plist"
+          test "$(plutil -extract DTPlatformName raw "$info")" = iphoneos
+          test "$(plutil -extract CFBundleDisplayName raw "$info")" = SQB
+          version=$(plutil -extract CFBundleShortVersionString raw "$info")
+          for key in NSCameraUsageDescription NSPhotoLibraryUsageDescription NSMicrophoneUsageDescription; do
+            test -n "$(plutil -extract "$key" raw "$info")"
+          done
+          for binary in Runner Frameworks/App.framework/App Frameworks/Flutter.framework/Flutter; do
+            lipo "$app/$binary" -verify_arch arm64
+          done
+          test -s "$app/Frameworks/App.framework/flutter_assets/assets/backgrounds/glass.png"
+          out="$RUNNER_TEMP/sqb-ipa"
+          mkdir -p "$out/Payload"
+          ditto "$app" "$out/Payload/Runner.app"
+          cd "$out"
+          ipa="app-$version.ipa"
+          ditto -c -k --norsrc --keepParent Payload "$ipa"
+          unzip -tq "$ipa"
+          unzip -Z1 "$ipa" | grep -Fx 'Payload/Runner.app/Runner'
+          shasum -a 256 "$ipa" | tee "$ipa.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sqb-iphone-unsigned
+          path: |
+            ${{ runner.temp }}/sqb-ipa/*.ipa
+            ${{ runner.temp }}/sqb-ipa/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -17,27 +17,34 @@ class DeviceConnectionMonitor extends ConnectionMonitor {
   final Connectivity _connectivity;
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   ConnectionStatus _status = ConnectionStatus.unknown;
+  int _observation = 0;
   bool _disposed = false;
   @override
   ConnectionStatus get status => _status;
   Future<void> start() async {
     _subscription ??= _connectivity.onConnectivityChanged.listen(
-      _update,
-      onError: (Object _) => _set(ConnectionStatus.unknown),
+      (values) {
+        ++_observation;
+        _update(values);
+      },
+      onError: (Object _) {
+        ++_observation;
+        _set(ConnectionStatus.unknown);
+      },
     );
     await check();
   }
 
   @override
   Future<void> check() async {
+    final observation = ++_observation;
     try {
-      _update(
-        await _connectivity.checkConnectivity().timeout(
-          const Duration(seconds: 3),
-        ),
+      final values = await _connectivity.checkConnectivity().timeout(
+        const Duration(seconds: 3),
       );
+      if (observation == _observation) _update(values);
     } catch (_) {
-      _set(ConnectionStatus.unknown);
+      if (observation == _observation) _set(ConnectionStatus.unknown);
     }
   }
 

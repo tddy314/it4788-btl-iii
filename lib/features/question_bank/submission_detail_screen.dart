@@ -1,3 +1,6 @@
+import '../games/game_repository.dart';
+import '../games/prediction_screen.dart';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -245,6 +248,26 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen>
           if (controller.isFromCache && detail.editable)
             const QbNotice(message: 'Tải lại để sửa hoặc xóa.', isError: false),
           _Header(detail: detail),
+          if (detail.editable && !controller.isFromCache)
+            TextButton.icon(
+              icon: const Icon(Icons.sports_esports_outlined),
+              label: const Text('Dự đoán số câu được duyệt'),
+              onPressed: _deleting || controller.isLoading
+                  ? null
+                  : () {
+                      final repo = GameRepository(AppScope.of(context));
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => PredictionScreen(
+                            repo,
+                            Challenge.approvals,
+                            sessionId: detail.sessionId,
+                          ),
+                        ),
+                      );
+                    },
+            ),
           for (var i = 0; i < detail.questions.length; i++)
             _QuestionCard(index: i, question: detail.questions[i]),
           if (detail.questions.isEmpty)

@@ -53,21 +53,26 @@ class SessionStore extends ChangeNotifier {
   static const _key = 'sqb.session.v1';
   SessionTokens? _tokens;
   int _revision = 0;
+  int _generation = 0;
   bool _disposed = false;
   Future<void>? _writes;
   SessionTokens? get tokens => _tokens;
+
+  /// Changes on logout or account replacement, including a fresh login with
+  /// the same user ID after logout. Refreshing the active tokens keeps it.
+  int get generation => _generation;
   bool get hasSession => _tokens != null;
   Future<void> restore() async {
+    final revision = _revision;
     final raw = await _storage.read(_key);
-    if (raw == null) return;
+    if (revision != _revision || raw == null || raw.isEmpty) return;
     try {
-      _tokens = SessionTokens.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      _replace(SessionTokens.fromJson(jsonDecode(raw) as Map<String, dynamic>));
     } on FormatException {
-      await _storage.remove(_key);
+      await _persist(_erase);
     } on TypeError {
-      await _storage.remove(_key);
+      await _persist(_erase);
     }
-    if (!_disposed) notifyListeners();
   }
 
   Future<void> save(SessionTokens tokens) async {
@@ -75,15 +80,28 @@ class SessionStore extends ChangeNotifier {
     final revision = ++_revision;
     await _persist(() => _storage.write(_key, jsonEncode(tokens.toJson())));
     if (revision != _revision) return;
-    _tokens = tokens;
-    if (!_disposed) notifyListeners();
+    _replace(tokens);
   }
 
   Future<void> clear() async {
     ++_revision;
-    _tokens = null;
+    _replace(null);
+    await _persist(_erase);
+  }
+
+  void _replace(SessionTokens? next) {
+    if (_tokens?.userId != next?.userId) ++_generation;
+    _tokens = next;
     if (!_disposed) notifyListeners();
-    await _persist(() => _storage.remove(_key));
+  }
+
+  Future<void> _erase() async {
+    try {
+      await _storage.remove(_key);
+    } catch (_) {
+      // Overwrite the credential record if the storage backend cannot delete it.
+      await _storage.write(_key, '');
+    }
   }
 
   Future<void> _persist(Future<void> Function() operation) {

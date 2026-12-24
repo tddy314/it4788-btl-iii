@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it4788_btl/app/app_scope.dart';
+import 'package:it4788_btl/core/network/connection_monitor.dart';
 import 'package:it4788_btl/features/notifications/presentation/widgets/lecturer_session_notification_screen.dart';
 
 import '../question_bank/qb_fakes.dart';
@@ -47,4 +48,27 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('Retry opens the review after reconnecting', (tester) async {
+    h.connection.change(ConnectionStatus.offline);
+    h.adapter.json('GET', 'users/me', {'user_id': 7, 'role': 'LECTURER'});
+    h.adapter.json(
+      'GET',
+      'lecturer/sessions/12',
+      detail(state: 'RESOLVED', status: 'APPROVED'),
+    );
+    await tester.pumpWidget(app());
+    await settleReads(tester);
+    expect(find.text('Thử lại'), findsOneWidget);
+    await tester.tap(find.text('Thử lại'));
+    await settleReads(tester);
+    expect(find.text('Thử lại'), findsOneWidget);
+    expect(h.adapter.requests, isEmpty);
+    h.connection.change(ConnectionStatus.available);
+    await tester.tap(find.text('Thử lại'));
+    await settleReads(tester);
+    expect(find.text('Phiên đã chốt · Chỉ xem'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

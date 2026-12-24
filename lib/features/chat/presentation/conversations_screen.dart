@@ -1,3 +1,5 @@
+import '../../../core/widgets/app_glass_surface.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/app_scope.dart';
@@ -170,13 +172,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Tin nhắn'),
+            centerTitle: true,
+
+            title: Text('Tin nhắn', style: theme.textTheme.headlineSmall),
             actions: [
-              IconButton(
+              GlassAction(
                 tooltip: 'Cuộc trò chuyện mới',
-                icon: const Icon(Icons.edit_square),
+                icon: const Icon(Icons.edit_square, size: 20),
                 onPressed: () => _openNewChatSheet(context),
               ),
+              const SizedBox(width: 8),
             ],
           ),
           body: Column(
@@ -188,28 +193,34 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   horizontal: 16,
                   vertical: 8,
                 ),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                  decoration: InputDecoration(
-                    hintText: 'Tìm bạn bè hoặc cuộc trò chuyện…',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    filled: true,
-                    fillColor: theme.colorScheme.surfaceContainerHighest,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: BorderSide.none,
+                child: AppGlassSurface(
+                  corner: 14,
+                  child: TextField(
+                    controller: _searchController,
+                    style: theme.textTheme.bodyMedium,
+                    textAlignVertical: TextAlignVertical.center,
+                    onChanged: (val) => setState(() => _searchQuery = val),
+                    decoration: InputDecoration(
+                      hintText: 'Tìm cuộc trò chuyện',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                      filled: false,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 0),
                   ),
                 ),
               ),
@@ -346,7 +357,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               Icon(
                 Icons.chat_bubble_outline_rounded,
                 size: 44,
-                color: theme.colorScheme.primary,
+                color: theme.colorScheme.secondary,
               ),
               const SizedBox(height: 12),
               Text(
@@ -382,7 +393,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: items.length + (controller.hasNext ? 1 : 0),
-        separatorBuilder: (_, _) => const SizedBox(height: 4),
+        separatorBuilder: (_, _) =>
+            const Divider(indent: 78, endIndent: 16, height: 1),
         itemBuilder: (context, index) {
           if (index == items.length) {
             return Padding(
@@ -405,6 +417,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           final item = items[index];
           final theme = Theme.of(context);
           final hasUnread = item.unreadCount > 0;
+          final time = item.updatedAt?.toLocal();
+          final stamp = time == null
+              ? null
+              : DateUtils.isSameDay(time, DateTime.now())
+              ? "${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}"
+              : "${time.day}/${time.month}";
 
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(
@@ -414,7 +432,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             leading: AppAvatar(
               imageUrl: item.displayAvatarUrl,
               name: item.displayName,
-              size: 54,
+              size: 46,
             ),
             title: Text(
               item.displayName,
@@ -433,19 +451,34 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 fontWeight: hasUnread ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
-            trailing: hasUnread
-                ? Semantics(
-                    label: 'Có tin nhắn chưa đọc',
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primary,
-                        shape: BoxShape.circle,
+            trailing: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (stamp != null)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(stamp, style: theme.textTheme.bodySmall),
+                    ),
+                  ),
+                if (hasUnread)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Semantics(
+                      label: 'Có tin nhắn chưa đọc',
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.secondary,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
-                  )
-                : null,
+                  ),
+              ],
+            ),
             onTap: () => _navigateToConversation(item),
           );
         },

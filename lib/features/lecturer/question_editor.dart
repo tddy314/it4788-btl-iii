@@ -13,10 +13,12 @@ class QuestionEditor extends StatefulWidget {
     required this.repository,
     required this.sessionId,
     required this.question,
+    this.subjectId,
   });
   final LecturerRepository repository;
   final int sessionId;
   final Record question;
+  final int? subjectId;
   @override
   State<QuestionEditor> createState() => _QuestionEditorState();
 }
@@ -42,6 +44,8 @@ class _QuestionEditorState extends State<QuestionEditor> {
       ? widget.question['difficulty'] as String
       : 'UNCLASSIFIED';
   bool _ready = false, _busy = false, _draftDurable = true;
+  Future<List<Record>>? _topics;
+  int? _topicChange;
   String? _error;
   Future<void> _writes = Future.value();
   String get _name => 'lecturer/edit/${widget.question['question_id']}';
@@ -50,6 +54,10 @@ class _QuestionEditorState extends State<QuestionEditor> {
     super.initState();
     unawaited(_restore());
   }
+
+  Future<List<Record>> _loadTopics() async => lecturerItems(
+    await widget.repository.read('subjects/${widget.subjectId}/topics'),
+  ).where((topic) => topic['active'] == true).toList();
 
   Future<void> _restore() async {
     try {
@@ -72,11 +80,18 @@ class _QuestionEditorState extends State<QuestionEditor> {
         _difficulty = difficulties.containsKey(draft['difficulty'])
             ? draft['difficulty'] as String
             : _difficulty;
+        if ((widget.subjectId ?? 0) > 0) {
+          final topicId = draft['topic_id'];
+          _topicChange = draft['clear_topic'] == true
+              ? 0
+              : (topicId is int && topicId > 0 ? topicId : null);
+        }
       }
     } catch (_) {
       _error = 'Không mở được bản nháp.';
     }
-    if (mounted) setState(() => _ready = true);
+    if (!mounted || !widget.repository.lease.active) return;
+    setState(() => _ready = true);
   }
 
   Record _data() {
@@ -85,6 +100,8 @@ class _QuestionEditorState extends State<QuestionEditor> {
       'content': _content.text.trim(),
       'explanation': _explanation.text.trim(),
       'difficulty': _difficulty,
+      if (_topicChange != null && _topicChange! > 0) 'topic_id': _topicChange,
+      if (_topicChange == 0) 'clear_topic': true,
       'options': [
         for (var i = 0; i < _options.length; i++)
           {
@@ -267,6 +284,7 @@ class _QuestionEditorState extends State<QuestionEditor> {
                               unawaited(_saveDraft());
                             },
                     ),
+                    if ((widget.subjectId ?? 0) > 0) _topicPicker(),
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _busy ? null : _submit,
@@ -277,5 +295,71 @@ class _QuestionEditorState extends State<QuestionEditor> {
               ),
       ),
     ),
+  );
+
+  Widget _topicPicker() => FutureBuilder<List<Record>>(
+    future: _topics ??= _loadTopics(),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: Text('Đang tải chủ đề…'),
+        );
+      }
+      if (!snapshot.hasData) {
+        return TextButton(
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                  _topics = null;
+                }),
+          child: const Text('Tải lại chủ đề'),
+        );
+      }
+      final topics = {
+        for (final topic in snapshot.data!)
+          if (topic['id'] is int && (topic['id'] as int) > 0)
+            topic['id'] as int: lecturerText(topic['name']),
+      };
+      final existing = lecturerText(widget.question['topic_name']);
+      final selected = _topicChange;
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: DropdownButtonFormField<int>(
+          initialValue: selected ?? -1,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Chủ đề'),
+          items: [
+            DropdownMenuItem(
+              value: -1,
+              child: Text(
+                existing.isEmpty ? 'Giữ nguyên' : 'Giữ nguyên · $existing',
+              ),
+            ),
+            const DropdownMenuItem(value: 0, child: Text('Gỡ chủ đề')),
+            if (selected != null &&
+                selected > 0 &&
+                !topics.containsKey(selected))
+              DropdownMenuItem(
+                value: selected,
+                enabled: false,
+                child: const Text('Chủ đề không còn sử dụng'),
+              ),
+            for (final entry in topics.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          ],
+          validator: (value) =>
+              value != null && value > 0 && !topics.containsKey(value)
+              ? 'Chọn lại chủ đề.'
+              : null,
+          onChanged: _busy
+              ? null
+              : (value) {
+                  setState(() => _topicChange = value == -1 ? null : value);
+                  unawaited(_saveDraft());
+                },
+        ),
+      );
+    },
   );
 }

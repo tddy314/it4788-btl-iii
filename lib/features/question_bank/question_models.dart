@@ -804,3 +804,54 @@ class RatingItem {
     );
   }
 }
+
+class QuestionStatistics {
+  const QuestionStatistics({
+    required this.totalAnswers,
+    required this.correctRate,
+    required this.options,
+    required this.totalRatings,
+    required this.averageRating,
+    required this.ratings,
+  });
+
+  final int? totalAnswers;
+  final double? correctRate;
+  final Map<String, int> options;
+  final int? totalRatings;
+  final double? averageRating;
+  final Map<String, int> ratings;
+
+  factory QuestionStatistics.fromJson(Object? data) {
+    final json = qbObject(data);
+    final summary = json['rating_summary'] == null
+        ? <String, dynamic>{}
+        : qbObject(json['rating_summary']);
+    return QuestionStatistics(
+      totalAnswers: _count(json['total_answer']),
+      correctRate: _rate(json['correct_rate'], 1),
+      options: _distribution(json['option_distribution']),
+      totalRatings: _count(summary['total_ratings']),
+      averageRating: _rate(summary['avg_rating'], 4),
+      ratings: _distribution(summary['distribution']),
+    );
+  }
+
+  static int? _count(Object? value) =>
+      value is int && value >= 0 ? value : null;
+
+  static double? _rate(Object? value, int max) =>
+      value is num && value.isFinite && value >= 0 && value <= max
+      ? value.toDouble()
+      : null;
+
+  static Map<String, int> _distribution(Object? value) {
+    if (value == null) return {};
+    final entries = qbObject(value).entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    return {
+      for (final entry in entries)
+        if (_count(entry.value) case final int count) entry.key: count,
+    };
+  }
+}

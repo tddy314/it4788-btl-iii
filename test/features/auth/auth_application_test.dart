@@ -6,6 +6,7 @@ import 'package:it4788_btl/app/app_dependencies.dart';
 import 'package:it4788_btl/app/app_shell.dart';
 import 'package:it4788_btl/core/config/app_config.dart';
 import 'package:it4788_btl/core/network/api_client.dart';
+import 'package:it4788_btl/core/network/connection_monitor.dart';
 import 'package:it4788_btl/core/storage/draft_store.dart';
 import 'package:it4788_btl/core/storage/json_cache.dart';
 import 'package:it4788_btl/core/storage/session_store.dart';
@@ -14,9 +15,41 @@ import 'package:it4788_btl/features/auth/login_screen.dart';
 import 'package:it4788_btl/features/settings/change_password_screen.dart';
 
 import '../../support/fakes.dart';
+import '../question_bank/qb_fakes.dart';
 import 'auth_test.dart' show AuthAdapter, response;
 
 void main() {
+  testWidgets('Airplane mode still lets the user sign out from Settings', (
+    tester,
+  ) async {
+    final harness = QbHarness();
+    await harness.signIn();
+    addTearDown(harness.dependencies.dispose);
+    await tester.pumpWidget(
+      AuthApplication(dependencies: harness.dependencies),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cá nhân'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cài đặt'));
+    await tester.pumpAndSettle();
+
+    harness.connection.change(ConnectionStatus.offline);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Đăng xuất'));
+    await tester.tap(find.text('Đăng xuất'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng xuất'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(AppShell), findsNothing);
+    expect(harness.session.hasSession, isFalse);
+    expect(harness.adapter.requests.where((r) => r.method == 'POST'), isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'Login → settings → change password → logout removes protected stack',
     (tester) async {
@@ -49,9 +82,9 @@ void main() {
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
       expect(find.byType(AppShell), findsOneWidget);
-      await tester.tap(find.text('Cá nhân'));
+      await tester.tap(find.byTooltip('Cá nhân'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cài đặt'));
+      await tester.tap(find.byTooltip('Cài đặt'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Đổi mật khẩu'));
       await tester.pumpAndSettle();

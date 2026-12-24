@@ -19,6 +19,13 @@ class AppShell extends StatefulWidget {
     this.navigatorKey,
     this.onReturnHome,
   });
+
+  /// Only the root tab content delegates horizontal paging to the shell.
+  static ScrollPhysics? nestedTabPhysics(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<_HomeSwipe>() == null
+      ? null
+      : const NeverScrollableScrollPhysics();
+
   final Map<AppTab, WidgetBuilder> builders;
   final Future<void> Function(BuildContext)? onComposePost;
   final ValueListenable<bool>? hasUnreadNotifications;
@@ -38,11 +45,10 @@ class _AppShellState extends State<AppShell> {
   final _pages = <AppTab, Widget>{};
   bool _composing = false;
   bool _switching = false;
-  static const _destinations = <AppTab?>[
+  static const _destinations = <AppTab>[
     AppTab.feed,
     AppTab.questionBank,
     AppTab.friends,
-    null,
     AppTab.notifications,
     AppTab.messages,
     AppTab.profile,
@@ -108,10 +114,10 @@ class _AppShellState extends State<AppShell> {
   Widget _navigationIcon(AppTab tab, {required bool selected}) {
     final icon = Icon(
       (selected ? _selectedIcons : _icons)[tab.index],
-      size: 25,
+      size: 24,
       color: selected
-          ? Theme.of(context).colorScheme.onSurface
-          : Theme.of(context).colorScheme.onSurfaceVariant,
+          ? const Color(0xff092637)
+          : Theme.of(context).colorScheme.onSurface,
     );
     final unread = switch (tab) {
       AppTab.notifications => widget.hasUnreadNotifications,
@@ -139,49 +145,57 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _home(BuildContext context, {bool includeBar = false}) => Scaffold(
-    extendBody: true,
-    appBar:
-        _selected == AppTab.notifications.index ||
-            _selected == AppTab.messages.index
-        ? null
-        : AppBar(
-            title: _selected == 0
-                ? const Text(
-                    'SQB',
-                    style: TextStyle(
-                      fontSize: 27,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1.5,
-                    ),
-                  )
-                : Text(_labels[_selected]),
-            actions: [
-              IconButton(
-                tooltip: 'Đoạn chat',
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 22),
-                onPressed: () =>
-                    Navigator.of(context).pushNamed('/conversations'),
+  Widget _home(BuildContext context, {bool includeBar = false}) => _HomeSwipe(
+    onStep: (step) {
+      final next = _destinations.indexOf(AppTab.values[_selected]) + step;
+      if (next < 0 ||
+          next >= _destinations.length ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      _select(_destinations[next]);
+    },
+    child: Scaffold(
+      appBar:
+          _selected == AppTab.feed.index ||
+              _selected == AppTab.profile.index ||
+              _selected == AppTab.notifications.index ||
+              _selected == AppTab.messages.index
+          ? null
+          : AppBar(
+              centerTitle: true,
+
+              title: Text(
+                _labels[_selected],
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-              const SizedBox(width: 12),
-            ],
-          ),
-    body: IndexedStack(
-      index: _selected,
-      children: [
-        for (final tab in AppTab.values)
-          if (!_visited.contains(tab.index))
-            const SizedBox.shrink()
-          else
-            TickerMode(
-              enabled: tab.index == _selected,
-              child: tab == AppTab.feed
-                  ? _page(tab, context)
-                  : SafeArea(top: false, child: _page(tab, context)),
+              actions: [
+                GlassAction(
+                  tooltip: 'Đoạn chat',
+                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 22),
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed('/conversations'),
+                ),
+                const SizedBox(width: 12),
+              ],
             ),
-      ],
+      body: IndexedStack(
+        index: _selected,
+        children: [
+          for (final tab in AppTab.values)
+            if (!_visited.contains(tab.index))
+              const SizedBox.shrink()
+            else
+              TickerMode(
+                enabled: tab.index == _selected,
+                child: tab == AppTab.feed || tab == AppTab.profile
+                    ? SafeArea(bottom: false, child: _page(tab, context))
+                    : SafeArea(top: false, child: _page(tab, context)),
+              ),
+        ],
+      ),
+      bottomNavigationBar: includeBar ? _bar(context) : null,
     ),
-    bottomNavigationBar: includeBar ? _bar(context) : null,
   );
 
   Future<void> _select(AppTab tab) async {
@@ -207,7 +221,6 @@ class _AppShellState extends State<AppShell> {
         shell: this,
         selected: _selected,
         child: Scaffold(
-          extendBody: true,
           body: widget.navigator,
           bottomNavigationBar: _bar(context),
         ),
@@ -215,83 +228,108 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _bar(BuildContext context) => SafeArea(
-    top: false,
-    minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-    child: AppGlassSurface(
-      child: LayoutBuilder(
-        builder: (context, constraints) => Stack(
-          children: [
-            AnimatedPositioned(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 340),
-              curve: Curves.easeOutCubic,
-              left:
-                  _destinations.indexOf(AppTab.values[_selected]) *
-                      constraints.maxWidth /
-                      7 +
-                  5,
-              top: 8,
-              width: constraints.maxWidth / 7 - 10,
-              height: 44,
-              child: IgnorePointer(
+  Widget _bar(BuildContext context) {
+    final index = _destinations.indexOf(AppTab.values[_selected]);
+    final compact = MediaQuery.sizeOf(context).width < 360;
+    final height = compact ? 50.0 : 52.0;
+    return SafeArea(
+      top: false,
+      minimum: EdgeInsets.fromLTRB(compact ? 5 : 12, 6, compact ? 5 : 12, 8),
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: Row(
+            children: [
+              Expanded(
                 child: AppGlassSurface(
-                  highlight: true,
-                  child: const SizedBox.expand(),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final step = constraints.maxWidth / _destinations.length;
+                      final diameter = (step - 4).clamp(0.0, 42.0);
+                      return Stack(
+                        children: [
+                          AnimatedPositioned(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            left: (index + .5) * step - diameter / 2,
+                            top: (height - diameter) / 2,
+                            width: diameter,
+                            height: diameter,
+                            child: const IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Color(0x508bd9ff),
+                                      blurRadius: 10,
+                                    ),
+                                  ],
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xffc2eaff),
+                                      Color(0xff86c7e9),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          NavigationBar(
+                            backgroundColor: Colors.transparent,
+                            surfaceTintColor: Colors.transparent,
+                            indicatorColor: Colors.transparent,
+                            labelBehavior:
+                                NavigationDestinationLabelBehavior.alwaysHide,
+                            elevation: 0,
+                            height: height,
+                            animationDuration: Duration.zero,
+                            selectedIndex: index,
+                            onDestinationSelected: (i) =>
+                                _select(_destinations[i]),
+                            destinations: [
+                              for (final tab in _destinations)
+                                NavigationDestination(
+                                  icon: _navigationIcon(tab, selected: false),
+                                  selectedIcon: _navigationIcon(
+                                    tab,
+                                    selected: true,
+                                  ),
+                                  label: _labels[tab.index],
+                                  tooltip: _labels[tab.index],
+                                ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
-            NavigationBar(
-              backgroundColor: Colors.transparent,
-              height: 60,
-              animationDuration: Duration.zero,
-              selectedIndex: _destinations.indexOf(AppTab.values[_selected]),
-              onDestinationSelected: (index) {
-                final tab = _destinations[index];
-                if (tab == null) {
-                  _compose();
-                  return;
-                }
-                _select(tab);
-              },
-              destinations: [
-                for (final tab in _destinations)
-                  if (tab == null)
-                    NavigationDestination(
-                      enabled: !_composing && widget.onComposePost != null,
-                      icon: Container(
-                        width: 42,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.add_rounded,
-                          size: 29,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                      label: 'Tạo bài viết',
-                      tooltip: 'Tạo bài viết',
-                    )
-                  else
-                    NavigationDestination(
-                      icon: _navigationIcon(tab, selected: false),
-                      selectedIcon: _navigationIcon(tab, selected: true),
-                      label: _labels[tab.index],
-                      tooltip: _labels[tab.index],
-                    ),
-              ],
-            ),
-          ],
+              SizedBox(width: compact ? 6 : 10),
+              AppGlassSurface(
+                child: SizedBox.square(
+                  dimension: height,
+                  child: IconButton(
+                    onPressed: _composing || widget.onComposePost == null
+                        ? null
+                        : _compose,
+                    tooltip: 'Tạo bài viết',
+                    icon: const Icon(Icons.add_rounded, size: 29),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Home route stays below the persistent bar, so ordinary Navigator pushes
@@ -315,4 +353,38 @@ class _AppShellScope extends InheritedWidget {
   final int selected;
   @override
   bool updateShouldNotify(_AppShellScope oldWidget) => true;
+}
+
+class _HomeSwipe extends StatefulWidget {
+  const _HomeSwipe({required this.onStep, required this.child});
+  final ValueChanged<int> onStep;
+  final Widget child;
+  @override
+  State<_HomeSwipe> createState() => _HomeSwipeState();
+}
+
+class _HomeSwipeState extends State<_HomeSwipe> {
+  double distance = 0;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    excludeFromSemantics: true,
+    onHorizontalDragStart: (_) => distance = 0,
+    onHorizontalDragUpdate: (details) => distance += details.delta.dx,
+    onHorizontalDragEnd: (details) {
+      final velocity = details.primaryVelocity ?? 0;
+      final threshold = (MediaQuery.sizeOf(context).width * .17).clamp(
+        48.0,
+        96.0,
+      );
+      final flick =
+          velocity.abs() > 550 &&
+          distance.abs() >= 14 &&
+          velocity * distance > 0;
+      if (!flick && distance.abs() < threshold) return;
+      if (velocity * distance < 0 && velocity.abs() > 550) return;
+      widget.onStep(distance < 0 ? 1 : -1);
+    },
+    child: widget.child,
+  );
 }

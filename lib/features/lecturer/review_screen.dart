@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_network_image.dart';
+import '../../core/widgets/app_states.dart';
 import 'lecturer_repository.dart';
 import 'lecturer_resource.dart';
 import 'question_editor.dart';
@@ -175,13 +176,58 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 if (lecturerText(items[i]['rejection_reason']).isNotEmpty)
                   Text('Lý do loại: ${items[i]['rejection_reason']}'),
                 for (final warning in warnings.where(
-                  (w) => w['question_id'] == items[i]['question_id'],
+                  (w) => '${w['question_id']}' == '${items[i]['question_id']}',
                 ))
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      'Cảnh báo trùng: ${lecturerText(warning['matched_snippet'])} '
-                      '(câu #${warning['similar_question_id']})',
+                      'Cảnh báo trùng: ${lecturerText(warning['matched_snippet'])}',
+                    ),
+                  ),
+                if (warnings.any(
+                  (w) => '${w['question_id']}' == '${items[i]['question_id']}',
+                ))
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => _DuplicateMatchesScreen(
+                                  repository: widget.repository,
+                                  sessionId: widget.sessionId,
+                                  question: items[i],
+                                ),
+                              ),
+                            ),
+                      icon: const Icon(Icons.compare_arrows),
+                      label: const Text('Đối chiếu câu trùng'),
+                    ),
+                  ),
+                if (const {
+                      'PENDING': 'Đang chờ dò trùng',
+                      'RETRY': 'Đã lên lịch dò trùng lại',
+                      'NEEDS_REVIEW': 'Cần xem lại kết quả dò trùng',
+                    }[items[i]['duplicate_check_status']]
+                    case final String label)
+                  Text(label),
+                if (!locked &&
+                    _status(items[i]) == 'PENDING' &&
+                    items[i]['can_retry_duplicate_check'] == true)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _act(
+                              () => widget.repository.retryDuplicateCheck(
+                                widget.sessionId,
+                                lecturerId(items[i]['question_id']),
+                              ),
+                            ),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Dò trùng lại'),
                     ),
                   ),
                 if (!locked)
@@ -228,6 +274,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
                                   repository: widget.repository,
                                   sessionId: widget.sessionId,
                                   question: items[i],
+                                  subjectId: int.tryParse(
+                                    '${detail['subject_id']}',
+                                  ),
                                 ),
                               ),
                         icon: const Icon(Icons.edit_outlined),
@@ -272,6 +321,72 @@ class _ReviewScreenState extends State<ReviewScreen> {
 }
 
 /// Explicit allowlist: never render student source/identity fields from a raw DTO.
+class _DuplicateMatchesScreen extends StatefulWidget {
+  const _DuplicateMatchesScreen({
+    required this.repository,
+    required this.sessionId,
+    required this.question,
+  });
+
+  final LecturerRepository repository;
+  final int sessionId;
+  final Record question;
+
+  @override
+  State<_DuplicateMatchesScreen> createState() =>
+      _DuplicateMatchesScreenState();
+}
+
+class _DuplicateMatchesScreenState extends State<_DuplicateMatchesScreen> {
+  Future<List<Record>>? _matches;
+
+  Future<List<Record>> _fetch() => widget.repository.duplicateMatches(
+    widget.sessionId,
+    lecturerId(widget.question['question_id']),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Đối chiếu câu trùng')),
+    body: SafeArea(
+      child: FutureBuilder<List<Record>>(
+        future: _matches ??= _fetch(),
+        builder: (context, snapshot) {
+          if (!widget.repository.lease.active) return const SizedBox.shrink();
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const AppLoadingState();
+          }
+          final matches = snapshot.data;
+          if (matches == null) {
+            return AppErrorState(
+              message: lecturerError(snapshot.error!),
+              onRetry: () => setState(() {
+                _matches = null;
+              }),
+            );
+          }
+          if (matches.isEmpty) {
+            return const AppEmptyState(title: 'Chưa có câu đối sánh');
+          }
+          final title = Theme.of(context).textTheme.titleMedium;
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('Câu đang duyệt', style: title),
+              LecturerQuestionBody(question: widget.question),
+              for (final (index, question) in matches.indexed) ...[
+                const Divider(height: 32),
+                Text('Câu đối sánh ${index + 1}', style: title),
+                LecturerQuestionBody(question: question),
+              ],
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
 class LecturerQuestionBody extends StatelessWidget {
   const LecturerQuestionBody({super.key, required this.question});
   final Record question;
@@ -303,7 +418,8 @@ class LecturerQuestionBody extends StatelessWidget {
               children: [
                 Icon(
                   option['is_correct'] == true ||
-                          option['key'] == question['correct_answer']
+                          (question['correct_answer'] != null &&
+                              option['key'] == question['correct_answer'])
                       ? Icons.check_circle_outline
                       : Icons.radio_button_unchecked,
                   size: 18,

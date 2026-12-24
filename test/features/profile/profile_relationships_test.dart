@@ -840,6 +840,75 @@ void main() {
     },
   );
 
+  testWidgets('Friend message opens the returned direct conversation once', (
+    tester,
+  ) async {
+    adapter.respond = (request) async => response(200, switch (request.path) {
+      'friendships' => pageJson([profileJson(8)]),
+      'conversations/direct' => {
+        'conversation_id': 42,
+        'type': 'DIRECT',
+        'display_name': 'An',
+      },
+      _ => pageJson([]),
+    });
+    await tester.pumpWidget(
+      AppScope(
+        dependencies: dependencies,
+        child: MaterialApp(
+          home: RelationshipsScreen(changes: changes),
+          routes: {
+            '/chat': (context) => Scaffold(
+              appBar: AppBar(),
+              body: Text(
+                (ModalRoute.of(context)!.settings.arguments
+                        as Map)['conversationId']
+                    as String,
+              ),
+            ),
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nhắn tin'));
+    await tester.pumpAndSettle();
+    expect(find.text('42'), findsOneWidget);
+    expect(adapter.requests.where((r) => r.method == 'POST').single.data, {
+      'target_user_id': 8,
+    });
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tùy chọn bạn bè'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hủy kết bạn'), findsOneWidget);
+    expect(adapter.requests.any((r) => r.method == 'DELETE'), isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('Embedded profile opens information and loads posts inline', (
+    tester,
+  ) async {
+    var fetched = false;
+    adapter.respond = (request) async {
+      if (request.path == 'users/me') return response(200, profileJson());
+      if (request.path.endsWith('relationship-stats')) {
+        return response(200, statsJson(7));
+      }
+      if (request.path == 'users/7/posts') fetched = true;
+      return response(200, pageJson([]));
+    };
+    await tester.pumpWidget(
+      host(Scaffold(body: ProfileScreen(changes: changes, embedded: true))),
+    );
+    await tester.pumpAndSettle();
+    expect(fetched, isTrue);
+    expect(find.text('Cá nhân'), findsNothing);
+    expect(find.text('Bài viết'), findsOneWidget);
+    await tester.tap(find.text('Xem thông tin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thông tin hồ sơ'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('Own student profile keeps proposals and caps friend count', (
     tester,
   ) async {
@@ -856,7 +925,8 @@ void main() {
         : response(200, profileJson());
     await tester.pumpWidget(host(ProfileScreen(changes: changes)));
     await tester.pumpAndSettle();
-    expect(find.text('99+ bạn bè'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '99+'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Bạn bè'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Phiên đề xuất'),
       180,

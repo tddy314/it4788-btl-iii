@@ -41,6 +41,15 @@ Object? validateLecturerData(String path, Object? value) {
     for (final row in lecturerItems(value)) {
       lecturerId(row['user_id']);
     }
+  } else if (RegExp(r'^lecturer/subjects/\d+/topics$').hasMatch(path)) {
+    for (final row in lecturerItems(value)) {
+      lecturerId(row['id']);
+      if (row['name'] is! String ||
+          row['active'] is! bool ||
+          row['version'] is! int) {
+        throw AppFailure.invalidData;
+      }
+    }
   } else if (path == 'lecturer/sessions/reviewable' ||
       path == 'lecturer/exams/my-exams') {
     final page = lecturerObject(value);
@@ -143,6 +152,87 @@ class LecturerRepository {
   Future<Record> review(int sessionId) async =>
       lecturerObject(await read('lecturer/sessions/$sessionId'));
 
+  Future<List<Record>> duplicateMatches(int sessionId, int questionId) async {
+    final items = lecturerItems(
+      await read(
+        'lecturer/sessions/$sessionId/questions/$questionId/duplicate-matches',
+      ),
+    );
+    for (final question in items) {
+      lecturerId(question['question_id']);
+      if (question['options'] != null) lecturerItems(question['options']);
+    }
+    return items;
+  }
+
+  Future<void> retryDuplicateCheck(int sessionId, int questionId) async {
+    final detail = await _editable(sessionId, questionId);
+    final question = lecturerItems(detail['items'])
+        .firstWhere((item) => lecturerId(item['question_id']) == questionId);
+    if (question['status'] != 'PENDING' ||
+        question['can_retry_duplicate_check'] != true) {
+      throw const AppFailure(
+        FailureKind.rejected,
+        'Câu hỏi hiện không thể dò trùng lại.',
+      );
+    }
+    await write('lecturer/questions/$questionId/retry-duplicate-check');
+  }
+
+  Future<void> saveTopic(
+    int subjectId, {
+    required String name,
+    required bool active,
+    Record? previous,
+  }) async {
+    final path = 'lecturer/subjects/$subjectId/topics';
+    final normalizedName = name.trim();
+    if (normalizedName.isEmpty || normalizedName.runes.length > 100) {
+      throw const AppFailure(
+        FailureKind.rejected,
+        'Nhập tên chủ đề từ 1 đến 100 ký tự.',
+      );
+    }
+    if (previous == null) {
+      final topics = lecturerItems(await read(path));
+      if (topics.any(
+        (row) =>
+            lecturerText(row['name']).trim().toLowerCase() ==
+            normalizedName.toLowerCase(),
+      )) {
+        throw const AppFailure(
+          FailureKind.rejected,
+          'Môn học đã có chủ đề này.',
+        );
+      }
+    }
+    try {
+      final result = lecturerObject(
+        await write(
+          previous == null ? path : '$path/${lecturerId(previous['id'])}',
+          method: previous == null ? 'POST' : 'PUT',
+          data: {
+            'name': normalizedName,
+            'active': active,
+            if (previous != null) 'version': previous['version'],
+          },
+        ),
+      );
+      final id = lecturerId(result['id']);
+      if (previous != null && id != lecturerId(previous['id'])) {
+        throw AppFailure.invalidData;
+      }
+    } on AppFailure catch (error) {
+      if (error.statusCode == 412) {
+        throw const AppFailure(
+          FailureKind.rejected,
+          'Chủ đề vừa được cập nhật. Mở lại chủ đề để xem phiên bản mới.',
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<Record> _editable(int sessionId, int? questionId) async {
     final detail = await review(sessionId);
     if (detail['session_status'] == 'RESOLVED') {
@@ -227,6 +317,9 @@ class LecturerRepository {
     if (current['content'] == content &&
         lecturerText(current['explanation']) == data['explanation'] &&
         current['difficulty'] == data['difficulty'] &&
+        (!data.containsKey('topic_id') ||
+            '${data['topic_id']}' == '${current['topic_id']}') &&
+        (data['clear_topic'] != true || current['topic_id'] == null) &&
         sameOptions) {
       return;
     }

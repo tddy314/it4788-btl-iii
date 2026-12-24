@@ -1,3 +1,5 @@
+import '../../app/app_shell.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -14,6 +16,7 @@ import 'review_screen.dart';
 import 'exams_screen.dart';
 import 'classes_screen.dart';
 import 'lecture_composer.dart';
+import 'topics_screen.dart';
 
 /// Resolve server role for both old sessions and newly logged-in accounts.
 /// No email heuristics or user-selectable privileges.
@@ -128,15 +131,32 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.video_library_outlined),
-                label: const Text('Đăng bài giảng'),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => LectureComposer(repository: _repository!),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.video_library_outlined),
+                    label: const Text('Đăng bài giảng'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            LectureComposer(repository: _repository!),
+                      ),
+                    ),
                   ),
-                ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.topic_outlined),
+                    label: const Text('Chủ đề theo môn'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            TopicSubjectsScreen(repository: _repository!),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -152,6 +172,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
           ),
           Expanded(
             child: TabBarView(
+              physics: AppShell.nestedTabPhysics(context),
               children: [
                 ReviewQueue(repository: _repository!),
                 const PracticeCatalogView(),

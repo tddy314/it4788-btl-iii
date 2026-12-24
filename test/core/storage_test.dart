@@ -8,6 +8,11 @@ import 'package:it4788_btl/core/storage/session_store.dart';
 
 import '../support/fakes.dart';
 
+class _DeleteFails extends MemoryStore {
+  @override
+  Future<void> remove(String key) async => throw StateError('Remove failed');
+}
+
 void main() {
   test('Cache persists across instances and isolates users', () async {
     final storage = MemoryStore();
@@ -140,4 +145,27 @@ void main() {
     expect(session.hasSession, isFalse);
     expect(storage.values, isEmpty);
   });
+
+  test(
+    'Logout erases persisted credentials when secure storage cannot delete',
+    () async {
+      final storage = _DeleteFails();
+      final first = SessionStore(storage);
+      final restarted = SessionStore(storage);
+      addTearDown(first.dispose);
+      addTearDown(restarted.dispose);
+      await first.save(
+        const SessionTokens(
+          userId: 'a',
+          accessToken: 'access',
+          refreshToken: 'refresh',
+        ),
+      );
+      await first.clear();
+      await restarted.restore();
+      expect(first.hasSession, isFalse);
+      expect(restarted.hasSession, isFalse);
+      expect(storage.values.values.single, isEmpty);
+    },
+  );
 }

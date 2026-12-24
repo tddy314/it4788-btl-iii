@@ -49,6 +49,8 @@ void main() {
       app(ProfileScreen(changes: changes, embedded: true)),
     );
     await settleReads(tester);
+    await tester.tap(find.text('Xem thông tin'));
+    await settleReads(tester);
     final entry = find.widgetWithText(ListTile, 'Lớp học của tôi');
     await tester.scrollUntilVisible(
       entry,
@@ -65,6 +67,10 @@ void main() {
     await tester.pageBack();
     await settleReads(tester);
     expect(find.byType(MyClassesScreen), findsNothing);
+    expect(find.text('Thông tin hồ sơ'), findsOneWidget);
+    await tester.pageBack();
+    await settleReads(tester);
+    expect(find.byType(ProfileScreen), findsOneWidget);
     expect(h.adapter.requests.where((r) => r.method != 'GET'), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });

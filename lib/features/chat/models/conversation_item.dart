@@ -90,7 +90,9 @@ class ConversationItem {
           ? resolvedName
           : 'Cuộc trò chuyện',
       displayAvatarUrl: resolvedAvatar,
-      lastMessageContent: lastMsg?['content'] as String?,
+      lastMessageContent: lastMsg?['revoked'] == true
+          ? 'Tin nhắn đã được thu hồi.'
+          : lastMsg?['content'] as String?,
       lastMessageId: (lastMsg?['message_id'] ?? lastMsg?['id'])?.toString(),
       unreadCount: unread,
       updatedAt: parseDate(json['updated_at'] ?? lastMsg?['created_at']),

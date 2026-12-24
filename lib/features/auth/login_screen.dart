@@ -48,17 +48,39 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SizedBox(height: 28),
-                        const SizedBox(height: 24),
-                        Text(
-                          'SQB',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.displayMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -2,
-                                color: Theme.of(context).colorScheme.onSurface,
+                        const SizedBox(height: 18),
+                        Container(
+                          height: 104,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(24),
+                            color: Colors.black,
+                            image: const DecorationImage(
+                              image: AssetImage('assets/backgrounds/glass.png'),
+                              fit: BoxFit.cover,
+                              colorFilter: ColorFilter.mode(
+                                Colors.black26,
+                                BlendMode.darken,
                               ),
+                            ),
+                          ),
+                          child: const FittedBox(
+                            child: Text(
+                              'SQB',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 44,
+                                letterSpacing: -2,
+                                fontWeight: FontWeight.w900,
+                                fontStyle: FontStyle.italic,
+                                color: Colors.white,
+                                shadows: [
+                                  Shadow(color: Colors.black54, blurRadius: 12),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Text(

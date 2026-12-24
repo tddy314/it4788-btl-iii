@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_states.dart';
 import '../../app/app_scope.dart';
+import 'presentation/background_settings.dart';
 
 import 'package:flutter/services.dart';
 
 import '../auth/auth_controller.dart';
+import 'presentation/devices_screen.dart';
 
 abstract final class SettingsRoutes {
   static const settings = '/settings';
@@ -96,6 +98,7 @@ class SettingsScreen extends StatelessWidget {
                     );
                   },
                 ),
+
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.lock_outline),
@@ -127,7 +130,22 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           if (auth.busy) const AppLoadingLine(),
+          if (auth.session.tokens?.userId case final id?)
+            Card(
+              child: BackgroundSettings(
+                AppScope.of(context).appearance.backgroundFor(id),
+              ),
+            ),
           const SizedBox(height: 16),
+          ListTile(
+            leading: const Icon(Icons.devices_outlined),
+            title: const Text('Thiết bị đăng nhập'),
+            trailing: const Icon(Icons.chevron_right),
+            enabled: !auth.busy,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const DevicesScreen()),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('Về SQB'),

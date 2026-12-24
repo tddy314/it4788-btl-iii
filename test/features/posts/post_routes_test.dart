@@ -77,10 +77,10 @@ void main() {
     (tester) async {
       await mount(tester);
       expect(find.byType(FeedScreen), findsOneWidget);
-      await tester.tap(find.text('Ngân hàng'));
+      await tester.tap(find.byTooltip('Ngân hàng'));
       await tester.pumpAndSettle();
       expect(find.byType(QuestionBankTab), findsOneWidget);
-      await tester.tap(find.text('Bảng tin'));
+      await tester.tap(find.byTooltip('Bảng tin'));
       await tester.pumpAndSettle();
       NotificationDeepLinkHandler.handleTap(
         tester.element(find.byType(FeedScreen)),

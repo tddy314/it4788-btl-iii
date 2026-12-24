@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/json_cache.dart';
 import '../models/push_settings.dart';
@@ -34,10 +36,12 @@ class PushSettingsRepository {
     );
   }
 
-  Future<void> unregisterDevice(String fid) async {
+  Future<void> unregisterDevice(String fid, {CancelToken? cancelToken}) async {
     await api.request(
       'devices/fid/unregister',
       method: 'POST',
+      cancelToken: cancelToken,
+      refreshOnUnauthorized: false,
       data: {'fid': fid},
       decode: (_) => null,
     );

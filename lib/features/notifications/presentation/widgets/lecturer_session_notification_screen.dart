@@ -26,7 +26,6 @@ class _State extends State<LecturerSessionNotificationScreen> {
     final d = AppScope.of(context);
     _changes = SocialChanges(d.session);
     _repository = LecturerRepository(d, _changes!.lease());
-    _check = _resolve();
   }
 
   Future<void> _resolve() async {
@@ -44,7 +43,7 @@ class _State extends State<LecturerSessionNotificationScreen> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<void>(
-    future: _check,
+    future: _check ??= _resolve(),
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.done &&
           !snapshot.hasError) {
@@ -56,12 +55,18 @@ class _State extends State<LecturerSessionNotificationScreen> {
       }
       return Scaffold(
         appBar: AppBar(title: const Text('Đề xuất câu hỏi')),
-        body: snapshot.hasError
+        body:
+            snapshot.connectionState == ConnectionState.done &&
+                snapshot.hasError
             ? AppErrorState(
                 message: snapshot.error is AppFailure
                     ? (snapshot.error! as AppFailure).message
                     : 'Không thể mở đề xuất.',
-                onRetry: () => setState(() => _check = _resolve()),
+                onRetry: () {
+                  setState(() {
+                    _check = null;
+                  });
+                },
               )
             : const AppLoadingState(),
       );

@@ -57,6 +57,7 @@ class NotificationPresenter {
           'CONVERSATION',
           'SESSION',
           'QUESTION',
+          'BADGE',
         ].contains(type) ||
         id == null ||
         !RegExp(r'^[1-9][0-9]*$').hasMatch(id)) {

@@ -26,6 +26,7 @@ void main() {
     tester,
   ) async {
     final appearance = AppearanceController(MemoryStore());
+    await appearance.setMode(ThemeMode.light);
     final session = SessionStore(MemoryStore());
     await session.save(testSession);
     final connection = FakeConnection();
@@ -81,20 +82,20 @@ void main() {
     final store = MemoryStore();
     final first = AppearanceController(store);
     await first.restore();
-    expect(first.mode, ThemeMode.light);
-    expect(await first.setMode(ThemeMode.dark), isTrue);
+    expect(first.mode, ThemeMode.dark);
+    expect(await first.setMode(ThemeMode.light), isTrue);
     first.dispose();
     final second = AppearanceController(store);
     await second.restore();
-    expect(second.mode, ThemeMode.dark);
-    expect(await second.setMode(ThemeMode.light), isTrue);
+    expect(second.mode, ThemeMode.light);
+    expect(await second.setMode(ThemeMode.dark), isTrue);
     second.dispose();
   });
 
   test('Storage failure leaves the previous appearance selected', () async {
     final appearance = AppearanceController(BrokenStore());
-    expect(await appearance.setMode(ThemeMode.dark), isFalse);
-    expect(appearance.mode, ThemeMode.light);
+    expect(await appearance.setMode(ThemeMode.light), isFalse);
+    expect(appearance.mode, ThemeMode.dark);
     expect(appearance.saving, isFalse);
     appearance.dispose();
   });

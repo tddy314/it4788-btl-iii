@@ -105,15 +105,48 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
     super.build(context);
     final controller = _controller!;
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'qb-propose',
-        onPressed: () => _open(QuestionBankRoutes.compose),
-        icon: const Icon(Icons.add),
-        label: const Text('Đề xuất câu hỏi'),
-      ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _filters(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              children: [
+                ListenableBuilder(
+                  listenable: controller,
+                  builder: (context, _) {
+                    final exact =
+                        controller.loadedOnce &&
+                        !controller.isFromCache &&
+                        controller.failure == null &&
+                        !controller.hasNext;
+                    return Text(
+                      exact
+                          ? '${controller.items.length} phiên đề xuất'
+                          : 'Phiên đề xuất',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    );
+                  },
+                ),
+                FilledButton.icon(
+                  onPressed: () => _open(QuestionBankRoutes.compose),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xffa5deff),
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    minimumSize: const Size(0, 34),
+                  ),
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.north_east, size: 16),
+                  label: const Text('Đề xuất câu hỏi'),
+                ),
+              ],
+            ),
+          ),
           Expanded(child: _list(controller)),
         ],
       ),
@@ -123,7 +156,7 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
   Widget _list(PagedListController<SubmissionSummary> controller) {
     return QbPagedList<SubmissionSummary>(
       controller: controller,
-      bottomPadding: 96,
+      bottomPadding: 24,
       emptyIcon: Icons.post_add_outlined,
       emptyTitle: _status == null
           ? 'Bạn chưa có đề xuất nào'
@@ -133,40 +166,37 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
           : null,
       itemBuilder: (context, item) => _SubmissionCard(
         item: item,
+        ordinal: controller.items.indexOf(item) + 1,
         onTap: () => _open(QuestionBankRoutes.submission, item.sessionId),
       ),
     );
   }
 
-  Widget _filters() => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-    child: Row(
-      children: [
-        for (final status in <SessionStatus?>[null, ...SessionStatus.filters])
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: AppFilterChip(
-              label: Text(status?.label ?? 'Tất cả'),
-              selected: _status == status,
-              onSelected: (_) => _filter(status),
-            ),
-          ),
-      ],
-    ),
+  Widget _filters() => GlassFilters<SessionStatus?>(
+    options: [null, ...SessionStatus.filters],
+    selected: _status,
+    label: (v) => v?.label ?? 'Tất cả',
+    choose: _filter,
   );
 }
 
 class _SubmissionCard extends StatelessWidget {
-  const _SubmissionCard({required this.item, required this.onTap});
+  final int ordinal;
+  const _SubmissionCard({
+    required this.ordinal,
+    required this.item,
+    required this.onTap,
+  });
   final SubmissionSummary item;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final meta = [
-      if (item.subjectLabel.isNotEmpty) item.subjectLabel,
-      if (item.classCode.isNotEmpty) 'Lớp ${item.classCode}',
+      if (item.subjectLabel.isNotEmpty)
+        item.subjectCode.isEmpty ? item.subjectName : item.subjectCode,
+      if (item.questionCount != null) '${item.questionCount} câu hỏi',
+      item.status.label,
     ].join(' · ');
     return Card(
       margin: EdgeInsets.zero,
@@ -174,54 +204,47 @@ class _SubmissionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
+              SizedBox(
+                width: 30,
+                child: Text(
+                  ordinal.toString(),
+                  style: text.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
                       item.title.isEmpty ? 'Bộ câu hỏi không tên' : item.title,
                       style: text.titleMedium,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  QbStatusChip.session(item.status),
-                ],
-              ),
-              if (meta.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  meta,
-                  style: text.bodySmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 3),
+                    Tooltip(
+                      message: [
+                        item.subjectLabel,
+                        if (item.classCode.isNotEmpty) 'Lớp ${item.classCode}',
+                        if (item.createdAt != null)
+                          qbFormatDate(item.createdAt),
+                      ].join(' · '),
+                      child: Text(meta, style: text.bodySmall),
+                    ),
+                    if (item.approvedCount != null)
+                      Text(
+                        'Được chọn ${item.approvedCount}${item.questionCount == null ? '' : '/${item.questionCount}'}',
+                        style: text.bodySmall,
+                      ),
+                  ],
                 ),
-              ],
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 16,
-                runSpacing: 4,
-                children: [
-                  if (item.questionCount != null)
-                    Text(
-                      '${item.questionCount} câu hỏi',
-                      style: text.bodySmall,
-                    ),
-                  if (item.approvedCount != null)
-                    Text(
-                      'Được chọn ${item.approvedCount}'
-                      '${item.questionCount == null ? '' : '/${item.questionCount}'}',
-                      style: text.bodySmall,
-                    ),
-                  if (item.createdAt != null)
-                    Text(qbFormatDate(item.createdAt), style: text.bodySmall),
-                ],
               ),
+              const Icon(Icons.chevron_right, size: 18),
             ],
           ),
         ),

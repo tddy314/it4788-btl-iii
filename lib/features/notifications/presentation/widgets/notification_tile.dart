@@ -26,13 +26,17 @@ class NotificationTile extends StatelessWidget {
   IconData _iconForType(String type) => switch (type.toUpperCase()) {
     'POST_LIKE' || 'LIKE' => Icons.thumb_up_alt_rounded,
     'NEW_COMMENT' ||
+    'COMMENT_REPLY' ||
     'POST_COMMENT' ||
     'COMMENT' => Icons.chat_bubble_outline_rounded,
     'SESSION_APPROVED' ||
     'SESSION_REJECTED' ||
     'QUESTION_SESSION' ||
     'QUESTION_APPROVED' => Icons.school_outlined,
-    'FRIEND_REQUEST' || 'FRIEND_ACCEPT' => Icons.person_add_outlined,
+    'FRIEND_REQUEST' ||
+    'FRIEND_ACCEPT' ||
+    'FRIEND_ACCEPTED' => Icons.person_add_outlined,
+    'EARNED_BADGE' || 'BADGE_REVOKED' => Icons.military_tech_outlined,
     'NEW_MESSAGE' || 'CHAT' => Icons.mail_outline_rounded,
     _ => Icons.notifications_none_rounded,
   };
@@ -41,6 +45,7 @@ class NotificationTile extends StatelessWidget {
     final theme = Theme.of(context);
     return switch (type.toUpperCase()) {
       'NEW_COMMENT' ||
+      'COMMENT_REPLY' ||
       'POST_COMMENT' ||
       'COMMENT' => theme.colorScheme.secondary,
       'SESSION_APPROVED' || 'QUESTION_APPROVED' => theme.colorScheme.tertiary,
@@ -58,18 +63,15 @@ class NotificationTile extends StatelessWidget {
 
     return Card(
       margin: EdgeInsets.zero,
-      color: isUnread
-          ? theme.colorScheme.surfaceContainerHighest
-          : theme.colorScheme.surface,
+      color: theme.colorScheme.surface,
       child: InkWell(
         borderRadius: BorderRadius.zero,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Avatar người gửi kèm badge icon loại thông báo
               Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -86,14 +88,9 @@ class NotificationTile extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surface,
                         shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: theme.colorScheme.shadow.withValues(
-                              alpha: 0.1,
-                            ),
-                            blurRadius: 4,
-                          ),
-                        ],
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
                       child: Icon(
                         _iconForType(notification.type),
@@ -106,26 +103,18 @@ class NotificationTile extends StatelessWidget {
               ),
               const SizedBox(width: 12),
 
-              // Nội dung thông báo
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    RichText(
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      text: TextSpan(
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.textTheme.bodyLarge?.color,
-                        ),
+                    Text.rich(
+                      TextSpan(
                         children: [
                           if (actor != null && actor.fullName.isNotEmpty)
                             TextSpan(
                               text: '${actor.fullName} ',
-                              style: TextStyle(
-                                fontWeight: isUnread
-                                    ? FontWeight.bold
-                                    : FontWeight.w600,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           TextSpan(
@@ -140,35 +129,26 @@ class NotificationTile extends StatelessWidget {
                           ),
                         ],
                       ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       notification.dateLabel == null
                           ? _formatRelativeTime(notification.createdAt)
                           : '${notification.dateLabel}: ${_formatRelativeTime(notification.createdAt)}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: isUnread
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight: isUnread
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                      ),
+                      style: theme.textTheme.bodySmall,
                     ),
                   ],
                 ),
               ),
 
-              // Chấm xanh thông báo chưa đọc
               if (isUnread) ...[
                 const SizedBox(width: 8),
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    shape: BoxShape.circle,
-                  ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Icon(Icons.circle, size: 7, color: Color(0xFFEF3340)),
                 ),
               ],
             ],

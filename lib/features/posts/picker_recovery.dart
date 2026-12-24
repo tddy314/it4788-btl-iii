@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../core/storage/draft_store.dart';
 import 'post_models.dart';
 
@@ -8,7 +10,8 @@ class PickerRecovery {
   PickerRecovery(this.drafts);
   final DraftStore drafts;
   static const _ownerKey = '__post_picker_owner__';
-  Future<String> begin(String user, Post? original) async {
+  Future<String?> begin(String user, Post? original) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
     final nonce = DateTime.now().microsecondsSinceEpoch.toString();
     await drafts.save(
       userId: user,
@@ -24,6 +27,7 @@ class PickerRecovery {
   }
 
   Future<Map<String, dynamic>?> pending(String user) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
     final owner = await drafts.read(userId: _ownerKey, name: 'active');
     if (owner?['user'] != user) return null;
     final context = await drafts.read(
@@ -34,7 +38,8 @@ class PickerRecovery {
     return context;
   }
 
-  Future<void> finish(String user, String nonce) async {
+  Future<void> finish(String user, String? nonce) async {
+    if (nonce == null) return;
     final owner = await drafts.read(userId: _ownerKey, name: 'active');
     if (owner?['user'] != user || owner?['nonce'] != nonce) return;
     await drafts.remove(userId: _ownerKey, name: 'active');

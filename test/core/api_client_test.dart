@@ -231,29 +231,39 @@ void main() {
     expect(adapter.requests.length, 1);
   });
 
-  test('Response received after logout is discarded', () async {
-    final done = Completer<ResponseBody>();
-    final started = Completer<void>();
-    final api = clientFor(
-      FakeAdapter((_) {
-        started.complete();
-        return done.future;
-      }),
-    );
-    final request = api.get('items', decode: (v) => v);
-    final check = expectLater(
-      request,
-      throwsA(
-        isA<AppFailure>().having(
-          (e) => e.kind,
-          'kind',
-          FailureKind.unauthorized,
+  test(
+    'A response from before logout cannot reach a new login with the same ID',
+    () async {
+      final done = Completer<ResponseBody>();
+      final started = Completer<void>();
+      final api = clientFor(
+        FakeAdapter((_) {
+          started.complete();
+          return done.future;
+        }),
+      );
+      final request = api.get('items', decode: (v) => v);
+      final check = expectLater(
+        request,
+        throwsA(
+          isA<AppFailure>().having(
+            (e) => e.kind,
+            'kind',
+            FailureKind.unauthorized,
+          ),
         ),
-      ),
-    );
-    await started.future;
-    await session.clear();
-    done.complete(reply(200, ['private']));
-    await check;
-  });
+      );
+      await started.future;
+      await session.clear();
+      await session.save(
+        const SessionTokens(
+          userId: 'a',
+          accessToken: 'new-login',
+          refreshToken: 'new-refresh',
+        ),
+      );
+      done.complete(reply(200, ['private']));
+      await check;
+    },
+  );
 }

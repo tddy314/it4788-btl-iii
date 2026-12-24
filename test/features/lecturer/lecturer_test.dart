@@ -99,6 +99,8 @@ void main() {
         app(ProfileScreen(changes: social, embedded: true)),
       );
       await settleReads(tester);
+      await tester.tap(find.text('Xem thông tin'));
+      await settleReads(tester);
       final entry = find.widgetWithText(ListTile, 'Không gian giảng viên');
       await tester.scrollUntilVisible(
         entry,
@@ -112,6 +114,9 @@ void main() {
       await tester.tap(find.byTooltip('Quay lại'));
       await settleReads(tester);
       expect(find.byType(AcademicWorkspace), findsNothing);
+      expect(find.text('Thông tin hồ sơ'), findsOneWidget);
+      await tester.pageBack();
+      await settleReads(tester);
       expect(find.byType(ProfileScreen), findsOneWidget);
       expect(h.adapter.requests.where((r) => r.method != 'GET'), isEmpty);
       expect(tester.takeException(), isNull);

@@ -35,7 +35,8 @@ void main() {
       );
       await tester.tap(find.byTooltip('Quay lại'));
       await settleReads(tester);
-      expect(find.text('Đã xử lý'), findsNWidgets(2));
+      expect(find.text('Đã xử lý'), findsOneWidget);
+      expect(find.textContaining('· Đã xử lý'), findsOneWidget);
       expect(
         h.adapter.called('GET', 'sessions/my-submissions').length,
         greaterThanOrEqualTo(2),
@@ -66,7 +67,8 @@ void main() {
     );
     await tester.tap(find.byTooltip('Ngân hàng'));
     await settleReads(tester);
-    expect(find.text('Đã xử lý'), findsNWidgets(2));
+    expect(find.text('Đã xử lý'), findsOneWidget);
+    expect(find.textContaining('· Đã xử lý'), findsOneWidget);
   });
 
   testWidgets(

@@ -1,3 +1,5 @@
+import 'app_glass_surface.dart';
+
 import 'package:flutter/material.dart';
 
 /// A single-choice filter. Only its horizontal scroll position is adjusted.
@@ -8,12 +10,15 @@ class AppFilterChip extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.avatar,
+    this.segment = false,
+    this.underline = false,
   });
 
   final Widget label;
   final bool selected;
   final ValueChanged<bool>? onSelected;
   final Widget? avatar;
+  final bool segment, underline;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +30,7 @@ class AppFilterChip extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(26),
           onTap: onSelected == null
               ? null
               : () {
@@ -57,35 +62,56 @@ class AppFilterChip extends StatelessWidget {
                 ? Duration.zero
                 : const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              color: selected ? scheme.onSurface : null,
-              gradient: selected
-                  ? null
-                  : LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        scheme.surface,
-                        scheme.surfaceContainerHighest.withValues(alpha: .72),
-                      ],
+            decoration: underline
+                ? BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        width: 2,
+                        color: selected ? scheme.secondary : Colors.transparent,
+                      ),
                     ),
-              border: Border.all(
-                color: selected
-                    ? scheme.onSurface.withValues(alpha: .5)
-                    : scheme.outlineVariant,
-              ),
+                  )
+                : BoxDecoration(
+                    borderRadius: BorderRadius.circular(segment ? 12 : 26),
+                    color: selected
+                        ? (segment ? const Color(0xffabe3ff) : scheme.onSurface)
+                        : segment
+                        ? Colors.transparent
+                        : scheme.surfaceContainerHighest,
+                    boxShadow: segment && selected
+                        ? const [
+                            BoxShadow(color: Color(0x5096dfff), blurRadius: 9),
+                          ]
+                        : null,
+                  ),
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: segment || underline ? Alignment.center : null,
+            padding: EdgeInsets.symmetric(
+              horizontal: segment ? 10 : 13,
+              vertical: 8,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: IconTheme.merge(
               data: IconThemeData(
-                color: selected ? scheme.surface : scheme.onSurface,
+                color: selected && !underline
+                    ? (segment ? Colors.black : scheme.surface)
+                    : selected
+                    ? scheme.onSurface
+                    : (segment || underline
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurface),
                 size: 18,
               ),
               child: DefaultTextStyle(
                 style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                  color: selected ? scheme.surface : scheme.onSurface,
-                  fontWeight: FontWeight.w600,
+                  color: selected && !underline
+                      ? (segment ? Colors.black : scheme.surface)
+                      : selected
+                      ? scheme.onSurface
+                      : (segment || underline
+                            ? scheme.onSurfaceVariant
+                            : scheme.onSurface),
+                  fontSize: segment ? 13 : 14,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -99,6 +125,59 @@ class AppFilterChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Let filters scroll when translated labels or large text need more room.
+class GlassFilters<T> extends StatelessWidget {
+  const GlassFilters({
+    super.key,
+    required this.options,
+    required this.label,
+    required this.selected,
+    required this.choose,
+    this.underline = false,
+  });
+  final List<T> options;
+  final String Function(T) label;
+  final T selected;
+  final ValueChanged<T> choose;
+  final bool underline;
+  @override
+  Widget build(BuildContext context) {
+    final strip = LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: c.maxWidth),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final value in options)
+                AppFilterChip(
+                  label: Text(label(value), softWrap: false),
+                  selected: value == selected,
+                  segment: !underline,
+                  underline: underline,
+                  onSelected: (_) => choose(value),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: underline ? 4 : 14,
+        vertical: 8,
+      ),
+      child: underline
+          ? strip
+          : AppGlassSurface(
+              corner: 16,
+              child: Padding(padding: const EdgeInsets.all(3), child: strip),
+            ),
     );
   }
 }

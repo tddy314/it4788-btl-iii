@@ -1,11 +1,15 @@
+import '../games/games_screen.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
+import '../../app/theme/feed_background.dart';
 import '../../core/errors/app_failure.dart';
 import '../../core/widgets/app_network_image.dart';
+import '../../core/widgets/app_glass_surface.dart';
 import '../../core/widgets/app_states.dart';
 import '../posts/paged_controller.dart';
 import '../posts/post_author_link.dart';
@@ -222,6 +226,132 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  Widget _header(BuildContext context, FeedBackgroundController background) {
+    return ListenableBuilder(
+      listenable: background,
+      builder: (context, _) {
+        final photo = background.enabled;
+        final foreground = photo
+            ? Colors.white
+            : Theme.of(context).colorScheme.onSurface;
+        return Stack(
+          children: [
+            FeedBanner(background),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+              child: IconButtonTheme(
+                data: IconButtonThemeData(
+                  style: IconButton.styleFrom(foregroundColor: foreground),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'SQB',
+                            style: TextStyle(
+                              fontSize: 28,
+                              height: 1.1,
+                              color: foreground,
+                              fontWeight: FontWeight.w900,
+                              fontStyle: FontStyle.italic,
+                              letterSpacing: -1.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    AppGlassSurface(
+                      overPhoto: photo,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Tìm bài viết',
+                            icon: const Icon(Icons.search_rounded, size: 23),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const PostSearchScreen(),
+                              ),
+                            ),
+                          ),
+                          PopupMenuButton<String>(
+                            tooltip: 'Tùy chọn bảng tin',
+                            icon: const Icon(Icons.tune_rounded, size: 21),
+                            onSelected: (value) {
+                              if (value == 'new') {
+                                _checkNew(manual: true);
+                                return;
+                              }
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PostsListScreen(
+                                    videos: value == 'videos',
+                                    onChanged: _update,
+                                    onUnavailable: _remove,
+                                  ),
+                                ),
+                              );
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'mine',
+                                child: Text('Bài của tôi'),
+                              ),
+                              PopupMenuItem(
+                                value: 'videos',
+                                child: Text('Video bài giảng'),
+                              ),
+                              PopupMenuItem(
+                                value: 'new',
+                                child: Text('Kiểm tra tin mới'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    AppGlassSurface(
+                      overPhoto: photo,
+                      child: IconButton(
+                        tooltip: 'Trò chơi',
+                        onPressed: () => openGames(context),
+                        icon: Image.asset(
+                          'assets/games/streak.png',
+                          width: 28,
+                          height: 28,
+                          cacheWidth: 90,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    AppGlassSurface(
+                      overPhoto: photo,
+                      child: IconButton(
+                        tooltip: 'Đoạn chat',
+                        icon: const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 22,
+                        ),
+                        onPressed: () =>
+                            Navigator.of(context).pushNamed('/conversations'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _controller;
@@ -239,128 +369,92 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
         itemCount: items.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+            return Column(
+              children: [
+                _header(
+                  context,
+                  AppScope.of(context).appearance.backgroundFor(c.userId),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Bảng tin',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const PostSearchScreen(),
-                          ),
-                        ),
-                        icon: const Icon(Icons.search, size: 20),
-                        label: const Text('Tìm bài viết'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Theme.of(context)
-                              .colorScheme
-                              .onSurface,
-                        ),
-                      ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Tùy chọn bảng tin',
-                        icon: const Icon(Icons.tune_rounded, size: 21),
-                        onSelected: (value) {
-                          if (value == 'new') {
-                            _checkNew(manual: true);
-                            return;
-                          }
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PostsListScreen(
-                                videos: value == 'videos',
-                                onChanged: _update,
-                                onUnavailable: _remove,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: _compose,
+                              borderRadius: BorderRadius.circular(12),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const AppAvatar(name: '', size: 36),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: AppGlassSurface(
+                                        corner: 14,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 13,
+                                            vertical: 11,
+                                          ),
+                                          child: Text(
+                                            'Bạn muốn chia sẻ điều gì?',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          );
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: 'mine',
-                            child: Text('Bài của tôi'),
-                          ),
-                          PopupMenuItem(
-                            value: 'videos',
-                            child: Text('Video bài giảng'),
-                          ),
-                          PopupMenuItem(
-                            value: 'new',
-                            child: Text('Kiểm tra tin mới'),
                           ),
                         ],
                       ),
+                      if (_newCount > 0)
+                        FilledButton(
+                          onPressed: _refresh,
+                          child: Text('Có $_newCount hoạt động mới · Tải lại'),
+                        ),
+                      if (_countError != null) Text(_countError!),
+                      if (c.cached && c.savedAt != null)
+                        Text('Đang xem bản lưu lúc ${postTime(c.savedAt)}'),
+                      if (c.storageWarning != null) Text(c.storageWarning!),
+                      if (c.failure != null)
+                        if (items.isEmpty)
+                          AppErrorState(
+                            message: c.failure!.message,
+                            onRetry: _refresh,
+                          )
+                        else
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(c.failure!.message),
+                              TextButton(
+                                onPressed: _refresh,
+                                child: const Text('Thử lại'),
+                              ),
+                            ],
+                          ),
+                      if (c.busy) const AppLoadingLine(),
+                      const Divider(height: 1),
                     ],
                   ),
-                  InkWell(
-                    onTap: _compose,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          AppAvatar(name: '', size: 36),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Bạn muốn chia sẻ điều gì?',
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.edit_square,
-                            size: 23,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_newCount > 0)
-                    FilledButton(
-                      onPressed: _refresh,
-                      child: Text('Có $_newCount hoạt động mới · Tải lại'),
-                    ),
-                  if (_countError != null) Text(_countError!),
-                  if (c.cached && c.savedAt != null)
-                    Text('Đang xem bản lưu lúc ${postTime(c.savedAt)}'),
-                  if (c.storageWarning != null) Text(c.storageWarning!),
-                  if (c.failure != null)
-                    if (items.isEmpty)
-                      AppErrorState(
-                        message: c.failure!.message,
-                        onRetry: _refresh,
-                      )
-                    else
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(c.failure!.message),
-                          TextButton(
-                            onPressed: _refresh,
-                            child: const Text('Thử lại'),
-                          ),
-                        ],
-                      ),
-                  if (c.busy) const AppLoadingLine(),
-                  const Divider(height: 1),
-                ],
-              ),
+                ),
+              ],
             );
           }
           if (index == items.length + 1) {
@@ -392,6 +486,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                     ? 'Đã tải 200 hoạt động. Kéo xuống để làm mới.'
                     : 'Bạn đã xem hết bảng tin.',
                 textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             );
           }
@@ -420,34 +515,40 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
             key: ValueKey(item.id),
             margin: EdgeInsets.zero,
             child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      PostAuthorLink(
-                        author: item.actor,
-                        child: AppAvatar(
-                          name: item.actor.name,
-                          imageUrl: item.actor.avatar,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          item.actor.name,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                    ],
+                  PostAuthorLink(
+                    author: item.actor,
+                    child: AppAvatar(
+                      name: item.actor.name,
+                      imageUrl: item.actor.avatar,
+                      size: 36,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(title),
-                  const SizedBox(height: 8),
-                  Text(
-                    postTime(item.createdAt),
-                    style: Theme.of(context).textTheme.bodySmall,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.actor.name,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          postTime(item.createdAt),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

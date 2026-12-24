@@ -54,6 +54,7 @@ class ApiClient {
     Object? data,
     Map<String, dynamic>? query,
     bool authenticated = true,
+    bool refreshOnUnauthorized = true,
     CancelToken? cancelToken,
     ProgressCallback? onSendProgress,
   }) async {
@@ -62,12 +63,13 @@ class ApiClient {
       throw ArgumentError('Chỉ dùng đường dẫn tương đối trong API client.');
     }
     final current = session.tokens;
+    final generation = authenticated ? session.generation : null;
     if (authenticated && current == null) throw AppFailure.unauthorized;
     await connection.check();
     if (connection.status == ConnectionStatus.offline) {
       throw AppFailure.offline;
     }
-    if (authenticated && session.tokens?.userId != current?.userId) {
+    if (generation != null && session.generation != generation) {
       throw AppFailure.unauthorized;
     }
     final verb = method.toUpperCase();
@@ -78,23 +80,27 @@ class ApiClient {
         data,
         query,
         authenticated ? current : null,
+        generation,
         decode,
         cancelToken,
         onSendProgress,
       );
     } on AppFailure catch (failure) {
       if (!authenticated ||
+          !refreshOnUnauthorized ||
           current == null ||
+          session.generation != generation ||
           failure.kind != FailureKind.unauthorized ||
           refreshTokens == null) {
         rethrow;
       }
       // Không cho request cũ chạy tiếp dưới tài khoản mới hoặc sau logout.
       final latest = session.tokens;
-      if (latest == null || latest.userId != current.userId) rethrow;
+      if (latest == null) rethrow;
       if (identical(latest, current)) {
         await _refresh(current);
       }
+      if (session.generation != generation) throw AppFailure.unauthorized;
       if (verb != 'GET' && verb != 'HEAD') {
         throw const AppFailure(
           FailureKind.rejected,
@@ -102,7 +108,7 @@ class ApiClient {
         );
       }
       final renewed = session.tokens;
-      if (renewed == null || renewed.userId != current.userId) {
+      if (renewed == null) {
         throw AppFailure.unauthorized;
       }
       // Chỉ một lần; không quay lại request() để tránh vòng lặp 401.
@@ -112,6 +118,7 @@ class ApiClient {
         data,
         query,
         renewed,
+        generation,
         decode,
         cancelToken,
         onSendProgress,
@@ -149,6 +156,7 @@ class ApiClient {
     Object? data,
     Map<String, dynamic>? query,
     SessionTokens? session,
+    int? generation,
     T Function(Object?) decode,
     CancelToken? cancelToken,
     ProgressCallback? progress,
@@ -169,7 +177,7 @@ class ApiClient {
         ),
       );
       // Không trả dữ liệu thuộc tài khoản cũ sau khi chuyển tài khoản/logout.
-      if (session != null && this.session.tokens?.userId != session.userId) {
+      if (generation != null && this.session.generation != generation) {
         throw AppFailure.unauthorized;
       }
       final json = response.data;
@@ -183,6 +191,9 @@ class ApiClient {
       }
       return decode(json['data']);
     } on DioException catch (error) {
+      if (generation != null && this.session.generation != generation) {
+        throw AppFailure.unauthorized;
+      }
       throw mapDioFailure(error);
     } on FormatException {
       throw AppFailure.invalidData;
@@ -221,7 +232,10 @@ class ApiClient {
   }
 
   static AppFailure _failureFor(int? status, String? code) {
-    if (status == 401 || code == '9998') return AppFailure.unauthorized;
+    if (status == 401 ||
+        (code == '9998' && (status ?? 200) < 500 && status != 429)) {
+      return AppFailure.unauthorized;
+    }
     final (kind, message) = switch (status) {
       403 => (
         FailureKind.forbidden,

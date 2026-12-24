@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../core/network/api_client.dart';
@@ -27,7 +28,9 @@ class AuthRepository {
           'email': email.trim(),
           'password': password,
           'device_id': deviceId,
-          'platform': 'ANDROID',
+          'platform': defaultTargetPlatform == TargetPlatform.iOS
+              ? 'IOS'
+              : 'ANDROID',
         },
         decode: (value) {
           final json = value as Map<String, dynamic>;
@@ -56,11 +59,13 @@ class AuthRepository {
     ),
   );
 
-  Future<void> logout() => api.request<void>(
+  Future<void> logout({CancelToken? cancelToken}) => api.request<void>(
     api.session.tokens?.nativeAuth == true
         ? 'auth/native/logout'
         : 'auth/logout',
     method: 'POST',
+    cancelToken: cancelToken,
+    refreshOnUnauthorized: false,
     decode: (_) {},
   );
 

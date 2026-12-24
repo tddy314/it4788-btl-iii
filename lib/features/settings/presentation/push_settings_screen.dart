@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/app_scope.dart';
@@ -53,6 +54,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen>
   @override
   Widget build(BuildContext context) {
     final c = _settings!, sound = _sound!, push = PushScope.maybeOf(context);
+    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
     return ListenableBuilder(
       listenable: Listenable.merge([c, sound, ?push]),
       builder: (context, _) {
@@ -77,6 +79,14 @@ class _PushSettingsScreenState extends State<PushSettingsScreen>
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 if (c.loading || c.saving) const AppLoadingLine(),
+                if (isIOS)
+                  const ListTile(
+                    leading: Icon(Icons.phone_iphone),
+                    title: Text('Cài đặt chung của tài khoản'),
+                    subtitle: Text(
+                      'Bản iPhone này chưa nhận thông báo đẩy. Bạn vẫn có thể xem thông báo trong ứng dụng.',
+                    ),
+                  ),
                 if (c.message != null)
                   Padding(
                     padding: const EdgeInsets.all(16),
@@ -164,29 +174,32 @@ class _PushSettingsScreenState extends State<PushSettingsScreen>
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'Âm thanh trên thiết bị này',
+                    isIOS
+                        ? 'Thu âm và nghe thử trên iPhone'
+                        : 'Âm thanh trên thiết bị này',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                RadioGroup<String>(
-                  groupValue: sound.mode,
-                  onChanged: (v) {
-                    if (sound.busy || sound.recording) return;
-                    if (v != null) unawaited(sound.choose(v));
-                  },
-                  child: const Column(
-                    children: [
-                      RadioListTile<String>(
-                        title: Text('Âm thanh mặc định'),
-                        value: 'default',
-                      ),
-                      RadioListTile<String>(
-                        title: Text('Giọng nói đã thu'),
-                        value: 'voice',
-                      ),
-                    ],
+                if (!isIOS)
+                  RadioGroup<String>(
+                    groupValue: sound.mode,
+                    onChanged: (v) {
+                      if (sound.busy || sound.recording) return;
+                      if (v != null) unawaited(sound.choose(v));
+                    },
+                    child: const Column(
+                      children: [
+                        RadioListTile<String>(
+                          title: Text('Âm thanh mặc định'),
+                          value: 'default',
+                        ),
+                        RadioListTile<String>(
+                          title: Text('Giọng nói đã thu'),
+                          value: 'voice',
+                        ),
+                      ],
+                    ),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Wrap(
@@ -207,7 +220,10 @@ class _PushSettingsScreenState extends State<PushSettingsScreen>
                         ),
                       ),
                       OutlinedButton.icon(
-                        onPressed: sound.busy || sound.recording
+                        onPressed:
+                            sound.busy ||
+                                sound.recording ||
+                                (isIOS && sound.voicePath == null)
                             ? null
                             : sound.preview,
                         icon: const Icon(Icons.play_arrow),
@@ -221,15 +237,15 @@ class _PushSettingsScreenState extends State<PushSettingsScreen>
                     padding: const EdgeInsets.all(16),
                     child: Text(sound.message!),
                   ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.phone_android),
-                  title: const Text('Nhận thông báo trên điện thoại'),
-                  subtitle: Text(
-                    push?.status ??
-                        'Thông báo đẩy chưa được cấu hình cho bản cài đặt này.',
+                if (!isIOS) const Divider(),
+                if (!isIOS)
+                  ListTile(
+                    leading: const Icon(Icons.phone_android),
+                    title: const Text('Nhận thông báo trên điện thoại'),
+                    subtitle: Text(
+                      push?.status ?? 'Thông báo đẩy chưa được cấu hình cho bản cài đặt này.',
+                    ),
                   ),
-                ),
                 if (push?.configured == true)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -245,21 +246,12 @@ class PushCoordinator extends ChangeNotifier {
     _drainTap();
   }
 
-  Future<void> beforeLogout() async {
+  Future<void> beforeLogout(CancelToken cancelToken) async {
     if (!_initialized || _fid == null) return;
-    try {
-      await PushSettingsRepository(
-        api: dependencies.api,
-        cache: dependencies.cache,
-      ).unregisterDevice(_fid!);
-    } finally {
-      await _sdk(
-        () => FirebaseMessaging.instance.unregister().timeout(
-          const Duration(seconds: 10),
-        ),
-      );
-      await presenter.plugin.cancelAll();
-    }
+    await PushSettingsRepository(
+      api: dependencies.api,
+      cache: dependencies.cache,
+    ).unregisterDevice(_fid!, cancelToken: cancelToken);
   }
 
   void _remoteTap(RemoteMessage message) {

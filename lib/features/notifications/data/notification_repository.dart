@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/storage/json_cache.dart';
@@ -19,6 +21,25 @@ class NotificationRepository {
   final DraftStore _privateStore;
   static const _cacheResource = 'notifications';
   static const _secureResource = 'notifications.cache.v2';
+
+  Future<NotificationDetail> fetchDetail(
+    String notificationId, {
+    CancelToken? cancelToken,
+  }) async {
+    if (!RegExp(r'^[1-9][0-9]*$').hasMatch(notificationId)) {
+      throw AppFailure.invalidData;
+    }
+    final detail = await api.get(
+      'notifications/$notificationId',
+      cancelToken: cancelToken,
+      decode: NotificationDetail.fromJson,
+    );
+    if (detail.item.notificationId != notificationId ||
+        detail.item.isSupplemental) {
+      throw AppFailure.invalidData;
+    }
+    return detail;
+  }
 
   Future<void> clearCache(String userId) async {
     await _privateStore.remove(userId: userId, name: _secureResource);

@@ -21,7 +21,8 @@ Future<bool> resolveNotificationSession(
   if (sessionId <= 0) throw AppFailure.invalidData;
   final session = api.session.tokens;
   if (session == null) throw AppFailure.unauthorized;
-  bool current() => api.session.tokens?.userId == session.userId;
+  final generation = api.session.generation;
+  bool current() => api.session.generation == generation;
   Future<bool> cached(bool own) async {
     try {
       final entry = await cache?.read(
@@ -79,12 +80,6 @@ class SessionNotificationScreen extends StatefulWidget {
 class _SessionNotificationScreenState extends State<SessionNotificationScreen> {
   Future<bool>? _target;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _target ??= _resolve();
-  }
-
   Future<bool> _resolve() {
     final dependencies = AppScope.of(context);
     return resolveNotificationSession(
@@ -99,7 +94,7 @@ class _SessionNotificationScreenState extends State<SessionNotificationScreen> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
-    future: _target,
+    future: _target ??= _resolve(),
     builder: (context, snapshot) {
       if (snapshot.hasData) {
         return snapshot.data!
@@ -108,12 +103,18 @@ class _SessionNotificationScreenState extends State<SessionNotificationScreen> {
       }
       return Scaffold(
         appBar: AppBar(title: const Text('Bộ câu hỏi')),
-        body: snapshot.hasError
+        body:
+            snapshot.connectionState == ConnectionState.done &&
+                snapshot.hasError
             ? AppErrorState(
                 message: snapshot.error is AppFailure
                     ? (snapshot.error! as AppFailure).message
                     : 'Không mở được bộ câu hỏi. Vui lòng thử lại.',
-                onRetry: () => setState(() => _target = _resolve()),
+                onRetry: () {
+                  setState(() {
+                    _target = null;
+                  });
+                },
               )
             : const AppLoadingState(message: 'Đang tải…'),
       );

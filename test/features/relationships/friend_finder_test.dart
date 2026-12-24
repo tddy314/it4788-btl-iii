@@ -341,7 +341,7 @@ void main() {
       };
       await tester.pumpWidget(AuthApplication(dependencies: dependencies));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bạn bè'));
+      await tester.tap(find.byTooltip('Bạn bè'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tìm bạn bè'));
       await tester.pumpAndSettle();

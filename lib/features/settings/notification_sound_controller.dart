@@ -128,8 +128,11 @@ class NotificationSoundController extends ChangeNotifier {
       final path = await _recorder.stop();
       recording = false;
       if (!active || path == null || await File(path).length() == 0) return;
-      final uri = await const MethodChannel('sqb.notification_sounds')
-          .invokeMethod<String>('uri', {'path': path});
+      // Only Android exposes the recording through its FileProvider.
+      final uri = defaultTargetPlatform == TargetPlatform.android
+          ? await const MethodChannel('sqb.notification_sounds')
+              .invokeMethod<String>('uri', {'path': path})
+          : null;
       if (!active) return;
       await store.save(
         userId: userId,

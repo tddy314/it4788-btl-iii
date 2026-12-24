@@ -72,8 +72,18 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
+    - assets/backgrounds/court.jpg
+    - assets/backgrounds/forest.jpg
+    - assets/backgrounds/glass.png
+    - assets/games/streak.png
+    - assets/games/art.png
+    - assets/fonts/OFL-BodoniModa.txt
     - assets/fonts/OFL-Inter.txt
   fonts:
+    - family: BodoniModa
+      fonts:
+        - asset: assets/fonts/BodoniModa-Italic.ttf
+          style: italic
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf

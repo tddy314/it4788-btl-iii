@@ -1,6 +1,6 @@
 # it4788_btl
 
-A new Flutter project.
+SQB dùng Flutter cho Android và iPhone. Xem [hướng dẫn tạo IPA và cài thử từ Windows](docs/IOS.md).
 
 ## Getting Started
 
