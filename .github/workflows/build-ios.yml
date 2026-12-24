@@ -3,7 +3,7 @@ name: Build SQB for iPhone
 on:
   workflow_dispatch:
   push:
-    branches: [codex/ios-sqb]
+    branches: [test, codex/ios-sqb]
 
 permissions:
   contents: read

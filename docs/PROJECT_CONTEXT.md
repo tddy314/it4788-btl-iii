@@ -4,13 +4,13 @@
 
 ## 1. Đọc trước khi nhận việc
 
-- Bài tập lớn IT4788: mạng xã hội đóng góp câu hỏi theo môn, Flutter frontend tích hợp backend của thầy. Hiện tập trung **Android mobile**, toàn bộ giao diện tiếng Việt.
+- Bài tập lớn IT4788: mạng xã hội đóng góp câu hỏi theo môn, Flutter frontend tích hợp backend của thầy. Dùng chung mã cho **Android và iPhone**, toàn bộ giao diện tiếng Việt. iPhone đang ở giai đoạn thử nghiệm, xem [cách build và cài](IOS.md).
 - Tài khoản do thầy cấp; không đăng ký/OTP. Quên mật khẩu do thầy reset theo đơn; không thêm màn tự reset. Đổi mật khẩu sau đăng nhập là luồng riêng.
 - Phải đăng nhập mới xem bảng tin và tương tác, không có guest. Offline không làm mất phiên đang còn hợp lệ; vẫn xem dữ liệu đã cache đúng tài khoản. Logout phải hoạt động khi offline.
 - Giao diện đã đổi từ hướng Facebook sang **Threads trên điện thoại**. Không khôi phục thiết kế tím/xanh nhiều card cũ.
 - Có cả luồng sinh viên và giảng viên. Ghi chép cũ loại toàn bộ lecturer khỏi phạm vi đã được các yêu cầu sau cập nhật; hiện code có `features/lecturer`.
 - Minigame đã chuyển sang triển khai cho sinh viên theo yêu cầu 24/12. Giữ backend của thầy, không tự mô phỏng kết quả hay cộng điểm.
-- Không xây backend/database/admin, thuật toán AI, iOS hay chức năng ngoài phạm vi chỉ để làm app giống Threads.
+- Không xây backend/database/admin, thuật toán AI hay chức năng ngoài phạm vi chỉ để làm app giống Threads.
 
 ## 2. Nguồn đặc tả và thứ tự đối chiếu
 
@@ -58,7 +58,8 @@ Không sửa phần dùng chung để tiện cho một feature. Nếu không dù
 | Tạo đề | Chọn môn/lớp/số câu/tỷ lệ; đọc stock theo độ khó trước POST, báo thiếu cụ thể, giữ form | Đã xác minh cấu hình mặc định thiếu câu nhận 400; chưa nghiệm thu tạo đề thành công thật với cấu hình khác |
 | Chat | Chat 1–1, lịch sử/cache, text/ảnh, trạng thái đọc/typing theo hợp đồng; đọc lại lịch sử sau gửi để thấy tin mới | Không ghép tin bằng nội dung/thời gian, không replay SEND, không dựng công cụ đối chiếu ID cho người dùng; cần tiếp tục nghiệm thu hai máy thật |
 | Thông báo | API server + lời mời nhận + comment trực tiếp của người khác trên bài mình + đề xuất thuộc lớp GV + kết quả RESOLVED của SV. Có màn đọc chi tiết tổng kết, trừ điểm, báo cáo và kiểm duyệt | `GET notifications/{id}` dùng ID server; mục bổ sung mặc định đã đọc, không cộng chấm đỏ. `FRIEND_ACCEPTED` và `COMMENT_REPLY` hiện được khai báo trong enum server |
-| Push ngoài app | Có PushCoordinator, Firebase config bằng dart-define, presenter và deep link | Chưa có cấu hình đúng project server từ thầy và chưa nghiệm thu nền/đóng app; tab thông báo có dữ liệu không chứng minh push hoạt động |
+| Push ngoài app | Android dùng PushCoordinator, Firebase config bằng dart-define, presenter và deep link. iPhone chưa bật APNs, bản thu chỉ lưu và nghe thử | Chưa có cấu hình đúng project server từ thầy và chưa nghiệm thu nền/đóng app. Tab thông báo vẫn dùng API trên cả hai nền tảng |
+| iPhone | Runner Swift iOS 15+, Keychain, quyền ảnh/camera/micrô, mở tài liệu HTTPS. Đăng nhập gửi IOS. Chỉ Android chạy khôi phục bộ chọn ảnh và cấp URI âm báo | Workflow build-ios.yml cho test hoặc codex/ios-sqb đóng gói IPA arm64 chưa ký. Ký cục bộ từng máy, chưa xác nhận build thật |
 | Minigame | lib/features/games với Khám phá, Lịch sử và Xếp hạng | Xem chi tiết mục 6. Chưa nghiệm thu với server bằng tài khoản thật |
 
 ### Các quyết định dễ bị làm sai
@@ -97,6 +98,7 @@ Không sửa phần dùng chung để tiện cho một feature. Nếu không dù
 
 | Ưu tiên | Việc | Trạng thái / cách hoàn tất |
 | --- | --- | --- |
+| P0 | Thử iPhone XR iOS 18 và 14 Pro Max | Đẩy workflow có trigger test, kiểm tra build macOS và file app-1.0.0.ipa. Ký riêng từng máy, thử giữ phiên, đăng xuất, ảnh/video, micrô, tài liệu, trò chơi, bàn phím và hai chế độ theo [hướng dẫn](IOS.md) |
 | P1 | Ảnh nền | Thử ba ảnh ở Sáng/Tối trên Android nhỏ, đổi tài khoản, bật lại khi offline và kiểm tra khung cắt, vuốt bảng tin, mở trình soạn từ trang con và kiểm tra vùng chạm khi có bàn phím |
 | P0 | Nghiệm thu Android thật và offline | Hai tài khoản/hai máy. Bật máy bay rồi đăng xuất và mở lại app. Giữ Wi‑Fi nhưng ngắt Internet khi gửi, bật lại và kiểm tra không ghi trùng. Đổi A→B và A→đăng xuất→A khi còn request. Thử token bị thu hồi, quyền media bị từ chối và màn nhỏ |
 | P0 | Push nền/đóng app | Có code nhưng thiếu cấu hình đúng server. Nhận cấu hình client từ thầy, xác minh FID/token/Android permission, gửi thật và bấm mở đúng đích; không xây backend thay |
@@ -125,7 +127,9 @@ Mở **Trò chơi** từ biểu tượng lửa trên bảng tin hoặc nút tay 
 
 Nháp dự đoán lưu theo tài khoản, loại và đối tượng trong DraftStore, thêm ngày Việt Nam cho Game 1. Đọc lại trạng thái lớp hoặc lịch sử, tối đa 20 trang x 50 lượt, chặn cursor lặp và không tự gửi lại POST. Game 4 chỉ chặn trước theo PENDING cùng môn vì lịch sử không chỉ rõ học kỳ. Server quyết định hạn và điều kiện cuối. Không POST lên tài khoản thật để thử.
 
-## 7. Kiểm thử và APK đang có
+## 7. Kiểm thử và bản cài đang có
+
+- **iPhone 24/12/2026.** Flutter 3.47.7 trên Windows chạy 427 kiểm thử đạt. Phân tích lần đầu báo thừa import trong test, đã thu hẹp import và chạy lại analyze sạch. Nhóm 20 test trong workflow đạt cả ở thư mục chính và bản sao nguồn tách riêng dùng pub get offline với lockfile. Gồm đăng nhập IOS/ANDROID qua API giả, bỏ khôi phục ảnh Android trên iOS và bố cục sáu tab/nút tạo bài với vùng an toàn mô phỏng XR 414×896, 14 Pro Max 430×932. Xem .dart_tool/ios-full.log, ios-final-analysis.log, ios-verified.log và ios-source-*.log. Đã đọc được 12 file XML/plist, kiểm tra 19 kích thước icon và 3 ảnh khởi động, cú pháp YAML/Bash và nhánh test. Chưa chạy Xcode, XCTest, build IPA, ký hay cài máy thật. APK Android hồ sơ bên dưới giữ nguyên SHA-256, chưa build/cài lại.
 
 - **Hồ sơ 24/12/2026.** Tab hồ sơ của chính mình bỏ tiêu đề Cá nhân, giữ nhãn trợ năng cho điều hướng. Ảnh bìa từ hồ sơ hoặc nền kính mặc định, avatar phải, tên trái, số quan hệ nhỏ có thể chạm. Bài viết cuộn cùng hồ sơ qua GET users/{userId}/posts. Xem thông tin mở chi tiết, lớp học hoặc không gian giảng viên theo vai trò và danh sách chặn. Giữ lối mở huy hiệu và phiên của sinh viên. Không sao chép liên kết Instagram, gợi ý hoặc đăng lại khi chưa có API tương ứng. Ảnh output/tab-profile.png dùng dữ liệu kiểm thử.
 
@@ -173,6 +177,7 @@ Nháp dự đoán lưu theo tài khoản, loại và đối tượng trong Draft
 
 | Ngày | Nội dung | Kiểm chứng / việc tiếp theo |
 | --- | --- | --- |
+| 24/12/2026 | Thêm ios/, workflow build-ios.yml, đăng nhập theo nền tảng và [hướng dẫn iPhone](IOS.md). Bản a8e3080 trên test chưa có trigger cho nhánh test | 427 test đạt, analyze sạch. Đẩy cập nhật workflow để chạy macOS, sau đó ký và thử cả hai iPhone. Chưa có IPA, APK giữ nguyên |
 | 24/12/2026 | Hồ sơ cuộn cùng bài viết, vuốt tab, đối chiếu API và ẩn nội dung đã thu hồi ở danh sách chat | 423 ca đạt, APK đã xác minh, chờ thử thiết bị |
 | 24/12/2026 | Chốt sáu tab kính khói, chat bạn bè và hồ sơ | 419 ca đạt, analyze sạch, APK đã xác minh, chờ thử thiết bị |
 | 24/12/2026 | Đồng bộ giao diện và tách hình, chữ, thanh dưới | 418 ca đạt, analyze sạch, đã build và kiểm tra APK. Chưa cài |
