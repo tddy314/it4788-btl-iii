@@ -19,6 +19,11 @@
 - APK mới 29/12 tại build/app/outputs/flutter-apk/app-1.0.0.apk trùng app-release.apk, 51.026.101 byte, SHA-256 24FD228E72FEAD9C8E52CD3F7868B1C86B682AF1827BCC9A6916B4E3C609BEB8. Release ARM32/ARM64 149,6 giây. Đã kiểm tra ZIP, libapp/libflutter sau strip, danh mục GIPHY, reply_to_message_id, ảnh, font và chữ ký v2 Android Debug (.dart_tool/chat-release29.log, chat-sign29.log).
 - Build dùng --dart-define-from-file=.dart_tool/giphy.android.json (Git bỏ qua), GIPHY_API_KEY trống. Tìm theo danh mục có sẵn, cần mạng để tải GIF. Khóa thử công khai ở feat5 của pinkcat015 và feat2 trả HTTP 403 BANNED khi thử search, không đưa vào APK. Cần khóa Android hợp lệ để build tìm kiếm toàn kho.
 - Chưa build IPA hay cài bản này. Cần thử trên hai máy đã cập nhật, quyền truy cập thực sau khi thu hồi, trả lời tin, chọn và đăng video thật, đặc biệt MOV trên iPhone. Chưa biên dịch Swift trên Windows. Không push.
+## Build test với GIPHY 29/12/2026
+
+- GitHub Actions nhánh test cần hai repository secrets GIPHY_ANDROID_API_KEY và GIPHY_IOS_API_KEY. Mỗi workflow thử Search trước khi truyền GIPHY_API_KEY vào Flutter. APK release dùng khóa debug của dự án, IPA chưa ký. Giữ bộ lọc G, tối đa 24 kết quả mỗi truy vấn.
+- Đã đọc YAML và thử ba trường hợp mô phỏng. Chưa có key thật tại máy, chưa build hay cài. Cần cấu hình secrets rồi chạy cả hai workflow trên test, ký IPA và kiểm tra tìm kiếm trên máy.
+
 ## Tìm GIF và cập nhật chuông 29/12/2026
 
 - Dùng GIPHY_API_KEY khi build để tìm online. Hỗ trợ từ khóa Việt và Anh trong bộ có sẵn, hủy truy vấn cũ. Poll GET notifications limit 1 mỗi 2 giây khi hoạt động để lấy unread_count. Dừng khi offline, chạy nền hoặc đăng xuất.
