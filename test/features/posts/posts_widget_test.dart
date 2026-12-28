@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -93,8 +95,8 @@ void main() {
   ) async {
     await tester.pumpWidget(host(const PostComposerScreen()));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.ensureVisible(find.byType(SqbSelect<String>));
+    await tester.tap(find.byType(SqbSelect<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bạn bè').last);
     await tester.pumpAndSettle();

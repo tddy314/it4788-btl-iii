@@ -77,6 +77,18 @@ class ChatMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMine = message.isMine(currentUserId);
+    if (message.revoked) {
+      return Align(
+        alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            isMine ? 'Bạn đã xóa một tin nhắn' : 'Tin nhắn đã được thu hồi.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      );
+    }
     final theme = Theme.of(context);
 
     return Padding(
@@ -110,7 +122,7 @@ class ChatMessageBubble extends StatelessWidget {
                     : CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: message.messageType == MessageType.image
+                    padding: message.messageType != MessageType.text
                         ? const EdgeInsets.all(4)
                         : const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -147,7 +159,7 @@ class ChatMessageBubble extends StatelessWidget {
                         ),
                       ),
                     ),
-                    child: message.messageType == MessageType.image
+                    child: message.messageType != MessageType.text
                         ? _buildImageContent(context)
                         : Text(
                             message.content,

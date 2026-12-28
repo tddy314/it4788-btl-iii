@@ -15,10 +15,10 @@ class ConnectionBanner extends StatelessWidget {
       }
       return Semantics(
         liveRegion: true,
-        child: ColoredBox(
-          color: AppColors.warningSurface,
-          child: SafeArea(
-            bottom: false,
+        child: SafeArea(
+          bottom: false,
+          child: ColoredBox(
+            color: AppColors.warningSurface,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(

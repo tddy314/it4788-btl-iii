@@ -137,11 +137,35 @@ class ChatRepository {
             item.type != 'DIRECT') {
           throw AppFailure.invalidData;
         }
-        return item;
+        return item.copyWith(partnerId: parsedId.toString());
       },
     );
     if (!isActive) throw AppFailure.unauthorized;
+    try {
+      await _writePrivate(
+        _userId!,
+        'partner_${result.conversationId}',
+        parsedId.toString(),
+      );
+    } catch (_) {}
+    if (!isActive) throw AppFailure.unauthorized;
     return result;
+  }
+
+  Future<String?> knownPartner(String id) async {
+    if (!isActive || _userId == null) return null;
+    try {
+      final record = await _privateStore.read(
+        userId: _userId!,
+        name: 'chat.cache.v2/partner_$id',
+      );
+      final partner = record?['data']?.toString();
+      return isActive && (int.tryParse(partner ?? '') ?? 0) > 0
+          ? partner
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // 2b. Lấy danh sách bạn bè để hiển thị và chọn nhắn tin nhanh
@@ -239,9 +263,7 @@ class ChatRepository {
             items: cached.items
                 .map(
                   (item) => item.lastMessageId == result.messageId
-                      ? item.copyWith(
-                          lastMessageContent: 'Tin nhắn không còn hiển thị.',
-                        )
+                      ? item.copyWith(lastMessageContent: '')
                       : item,
                 )
                 .toList(),
@@ -274,7 +296,9 @@ class ChatRepository {
       // clientMsgId identifies the durable local outbox. The documented
       // SendWsMessageRequestDto has no such field; do not invent wire fields
       // or assume the server provides idempotence based on this UUID.
-      'message_type': mediaUrls.isNotEmpty ? 'IMAGE' : 'TEXT',
+      'message_type': mediaUrls.isNotEmpty
+          ? (content == '[GIF]' ? 'GIF' : 'IMAGE')
+          : 'TEXT',
       'media_urls': mediaUrls,
     });
   }

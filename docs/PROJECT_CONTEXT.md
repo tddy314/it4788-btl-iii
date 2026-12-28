@@ -1,6 +1,15 @@
 # Context hiện tại của dự án SQB
 
-> Cập nhật **24/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
+> Cập nhật **28/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
+
+## Bàn giao 28/12/2026
+
+- APK hiện tại `build/app/outputs/flutter-apk/app-1.0.0.apk` bằng app-release.apk, 50.927.065 byte, SHA-256 `93BBA808AAE65D8004DB1239690F3BF398D27C2A02E4E639F155CE4F52667052`. Release ARM32/ARM64, đủ thư viện, kiểm tra ZIP và chữ ký v2 bằng khóa debug đạt. Gradle cảnh báo phiên bản SDK XML, build thành công. Mã iOS `output/SQB-iOS-source-20261228.zip` đã kiểm tra ZIP, plist, XML và quyền media, không phải IPA. Không cập nhật IPA cũ.
+- 430 kiểm thử đạt. Sau chỉnh cuối về thử nối lại socket và hiển thị khi tải, chạy lại 114 ca chat/bài viết đạt, không cộng trùng. Dart analyze lib test sạch. Log trong .dart_tool gồm verified-full28.log, final-chat-post28.log, final-an28.log, build28.log và sign28.log.
+- Flutter chung Android/iOS. Đã đối chiếu Swagger trực tiếp. STOMP cho GIF, ReactRequest không nhận MESSAGE. Không gửi client_msg_id ngoài hợp đồng, không đoán xác nhận từ nội dung hoặc giờ. Chỉ giới hạn 10 thao tác đang gửi đồng thời và lưu tối đa 10 lần gửi cũ chưa rõ kết quả ngoài thao tác đang chạy. Kết nối lại chỉ đọc lịch sử, không gửi lại. Mất socket thử nối lại sau 3 giây khi còn ở chat. Khi mạng chuyển từ offline sang available, các màn bảng tin, bạn bè, cá nhân và chat tải lại.
+- Ẩn tab trong chat và trang khôi phục trình soạn. Hồ sơ chat dựa vào ID khi mở trực tiếp, ánh xạ riêng theo tài khoản hoặc người gửi trong lịch sử. ConversationDto thiếu ID đối phương nên hội thoại cũ chỉ có tin của mình có thể thiếu lối mở hồ sơ và kiểm tra chặn. Đọc blocks và relationship-stats, chỉ hiện bị chặn khi có cờ blocked và đã đối chiếu danh sách tự chặn. Lỗi quyền chung không xác định được chiều. ME bỏ dòng, EVERYONE ẩn nội dung và hiện dấu thu hồi khi có xác nhận. Chọn nhiều ảnh gửi lần lượt, GIF từ thư viện, tối đa 4 MiB mỗi tệp.
+- Bổ sung vùng an toàn thông báo phiên, đi thẳng chi tiết kết quả đề xuất tổng hợp của sinh viên. Gom lỗi trùng, chuông, avatar người dùng, đổi biểu tượng huy hiệu, dropdown chung, màu đáp án đúng, menu và hộp thoại tối. Ẩn mã cá nhân trong kết quả tìm chat. Bỏ đóng ứng dụng. Android dùng ảnh SQB có sẵn của iOS. Sửa phạm vi khi mở nháp chỉnh sửa, trạng thái upload, báo gửi bình luận ngắn, nội dung trống, xác nhận hủy lời mời và nhắc lịch thứ Bảy. Video hiện ảnh xem trước nếu có và tự phát khi sẵn sàng, chưa đo tốc độ tải.
+- Tiếp theo kiểm tra trên hai máy với hai tài khoản thật, nhất là chặn hai chiều, thu hồi, GIF, ảnh iOS, bàn phím, mạng chập chờn, camera thiếu RAM và thông báo phiên. Windows không build Xcode/IPA. ADB chưa có thiết bị, chưa cài đặt.
 
 ## 1. Đọc trước khi nhận việc
 

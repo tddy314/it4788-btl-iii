@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -276,7 +278,15 @@ class _CommentsScreenState extends State<CommentsScreen> {
       });
       widget.onMutation?.call();
       await _save();
-      _message = 'Đã gửi bình luận.';
+      _message = null;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã gửi bình luận.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
       if (_replyTarget != null) await _replies[parentId]?.refresh();
       await _list!.refresh();
     } on AppFailure catch (e) {
@@ -642,7 +652,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
           children: [
             CommentRow(
               author: comment.author,
-              content: comment.content,
+              content: comment.content.trim().isEmpty
+                  ? 'Không có nội dung văn bản'
+                  : comment.content,
               createdAt: comment.createdAt,
               deleted: comment.deleted,
               isReply: ancestors.isNotEmpty,
@@ -762,7 +774,10 @@ class _CommentsScreenState extends State<CommentsScreen> {
                               !_parentRemoved) ...[
                             CommentRow(
                               author: widget.parentComment!.author,
-                              content: widget.parentComment!.content,
+                              content:
+                                  widget.parentComment!.content.trim().isEmpty
+                                  ? 'Không có nội dung văn bản'
+                                  : widget.parentComment!.content,
                               createdAt: widget.parentComment!.createdAt,
                               deleted: widget.parentComment!.deleted,
                               replyCount:
@@ -798,9 +813,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
                                     ),
                                   ),
                                 ),
-                                DropdownButton<String>(
+                                SqbSelect<String>(
                                   value: _sort,
-                                  underline: const SizedBox.shrink(),
+                                  compact: true,
                                   onChanged: list.busy || _sending
                                       ? null
                                       : _changeSort,

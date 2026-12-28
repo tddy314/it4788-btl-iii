@@ -115,7 +115,7 @@ class _BadgesScreenState extends State<BadgesScreen> {
                           ),
                           child: badge.iconUrl == null
                               ? Icon(
-                                  Icons.military_tech_outlined,
+                                  Icons.workspace_premium_rounded,
                                   size: 32,
                                   color: accent,
                                 )
@@ -177,7 +177,10 @@ class _BadgesScreenState extends State<BadgesScreen> {
                     final localizations = MaterialLocalizations.of(context);
                     return ListTile(
                       leading: badge.iconUrl == null
-                          ? const Icon(Icons.military_tech_outlined)
+                          ? const Icon(
+                              Icons.workspace_premium_rounded,
+                              color: Color(0xFFE5AB39),
+                            )
                           : AppNetworkImage(
                               url: badge.iconUrl,
                               width: 36,

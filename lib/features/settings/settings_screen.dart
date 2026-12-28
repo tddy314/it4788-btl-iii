@@ -1,10 +1,9 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_states.dart';
 import '../../app/app_scope.dart';
 import 'presentation/background_settings.dart';
-
-import 'package:flutter/services.dart';
 
 import '../auth/auth_controller.dart';
 import 'presentation/devices_screen.dart';
@@ -66,9 +65,9 @@ class SettingsScreen extends StatelessWidget {
                       leading: const Icon(Icons.contrast_rounded),
                       title: const Text('Giao diện'),
                       subtitle: const Text('Lưu lựa chọn trên thiết bị này'),
-                      trailing: DropdownButton<ThemeMode>(
+                      trailing: SqbSelect<ThemeMode>(
                         value: appearance.mode,
-                        underline: const SizedBox.shrink(),
+                        compact: true,
                         items: const [
                           DropdownMenuItem(
                             value: ThemeMode.light,
@@ -158,12 +157,6 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.close),
-            title: const Text('Đóng ứng dụng'),
-            enabled: !auth.busy,
-            onTap: () => SystemNavigator.pop(),
           ),
         ],
       ),

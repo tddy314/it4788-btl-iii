@@ -129,23 +129,33 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
           return _material(
             key: ValueKey(dependencies.session.tokens?.userId),
             onGenerateRoute: router.onGenerateRoute,
-            builder: (context, child) => Column(
-              children: [
-                ConnectionBanner(connection: dependencies.connection),
-                Expanded(
-                  child: dependencies.session.hasSession
-                      ? AppShell(
-                          builders: widget.tabBuilders,
-                          navigator: child ?? const SizedBox.shrink(),
-                          navigatorKey: _navigatorKey,
-                          onReturnHome: _returnHome,
-                          onComposePost: widget.onComposePost,
-                          hasUnreadNotifications: widget.hasUnreadNotifications,
-                          hasUnreadMessages: widget.hasUnreadMessages,
-                        )
-                      : child ?? const SizedBox.shrink(),
-                ),
-              ],
+            builder: (context, child) => ListenableBuilder(
+              listenable: dependencies.connection,
+              child: child,
+              builder: (context, child) => Column(
+                children: [
+                  ConnectionBanner(connection: dependencies.connection),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop:
+                          dependencies.connection.status.name == "offline",
+                      child: dependencies.session.hasSession
+                          ? AppShell(
+                              builders: widget.tabBuilders,
+                              navigator: child ?? const SizedBox.shrink(),
+                              navigatorKey: _navigatorKey,
+                              onReturnHome: _returnHome,
+                              onComposePost: widget.onComposePost,
+                              hasUnreadNotifications:
+                                  widget.hasUnreadNotifications,
+                              hasUnreadMessages: widget.hasUnreadMessages,
+                            )
+                          : child ?? const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },
@@ -177,6 +187,15 @@ class _SqbAppState extends State<SqbApp> with WidgetsBindingObserver {
 }
 
 class _ShellRouteObserver extends NavigatorObserver {
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      chatOpen.value =
+          _stack.whereType<PageRoute>().lastOrNull?.settings.name == '/chat' ||
+          _stack.any((r) => r.settings.name == '/recovered-compose');
+    });
+  }
+
   final _stack = <Route<dynamic>>[];
   Route<dynamic>? get current => _stack.lastOrNull;
   @override

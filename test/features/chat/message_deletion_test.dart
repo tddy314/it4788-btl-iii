@@ -72,6 +72,42 @@ class PreviewRepository extends DeleteRepository {
 }
 
 void main() {
+  test(
+    'ME removes the row and EVERYONE leaves only a redacted marker',
+    () async {
+      final r = DeleteRepository();
+      final c = controller(r);
+      await c.initialize();
+      r.stomp.emit(message(11));
+      expect(
+        await c.deleteMessage(c.messages.single, MessageDeleteScope.me),
+        isTrue,
+      );
+      expect(c.visibleMessages, isEmpty);
+      r.stomp.emit(message(12));
+      expect(
+        await c.deleteMessage(c.messages.single, MessageDeleteScope.everyone),
+        isTrue,
+      );
+      final marker = c.visibleMessages.single;
+      expect(marker.revoked, isTrue);
+      expect(marker.senderId, '7');
+      expect(marker.content, isEmpty);
+      expect(marker.mediaUrls, isEmpty);
+      c.dispose();
+    },
+  );
+  test('GIF retains its media type across private cache restore', () {
+    final gif = ChatMessage.fromJson({
+      ...message(14),
+      'message_type': 'GIF',
+      'media_urls': ['https://example.org/a.gif'],
+    });
+    final restored = ChatMessage.fromCache(gif.toJson());
+    expect(restored.messageType, MessageType.gif);
+    expect(restored.mediaUrls, ['https://example.org/a.gif']);
+  });
+
   test('A deletion updates conversation previews offline and stays within its account', () async {
     final preview = PreviewRepository(), other = PreviewRepository();
     final list = ConversationsController(repository: preview, userId: '7');
@@ -87,14 +123,8 @@ void main() {
       isTrue,
     );
     await Future<void>.delayed(Duration.zero);
-    expect(
-      list.items.single.lastMessageContent,
-      'Tin nhắn không còn hiển thị.',
-    );
-    expect(
-      preview.saved!.items.single.lastMessageContent,
-      'Tin nhắn không còn hiển thị.',
-    );
+    expect(list.items.single.lastMessageContent, '');
+    expect(preview.saved!.items.single.lastMessageContent, '');
     expect(otherList.items.single.lastMessageContent, 'Nội dung cũ');
     c.dispose();
     list.dispose();

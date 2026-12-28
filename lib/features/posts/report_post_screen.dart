@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -130,7 +132,7 @@ class _ReportPostScreenState extends State<ReportPostScreen> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        DropdownButtonFormField<String>(
+        SqbSelect<String>(
           initialValue: _reason,
           decoration: const InputDecoration(labelText: 'Lý do'),
           items: const [

@@ -2,7 +2,7 @@ import '../../../core/errors/app_failure.dart';
 
 enum MessageStatus { sending, sent, failed, unconfirmed }
 
-enum MessageType { text, image }
+enum MessageType { text, image, gif }
 
 enum MessageDeleteScope {
   me('ME'),
@@ -43,6 +43,7 @@ class ChatMessage {
     this.status = MessageStatus.sent,
     this.isRead = false,
     this.revoked = false,
+    this.hidden = false,
   });
 
   final String messageId;
@@ -57,7 +58,7 @@ class ChatMessage {
   final DateTime createdAt;
   final MessageStatus status;
   final bool isRead;
-  final bool revoked;
+  final bool revoked, hidden;
 
   bool isMine(String currentUserId) => senderId == currentUserId;
 
@@ -99,7 +100,9 @@ class ChatMessage {
 
     final typeStr = json['message_type']?.toString().toUpperCase();
     final revoked = json['revoked'] == true || json['hidden'] == true;
-    final messageType = typeStr == 'IMAGE'
+    final messageType = typeStr == 'GIF'
+        ? MessageType.gif
+        : typeStr == 'IMAGE'
         ? MessageType.image
         : MessageType.text;
 
@@ -143,6 +146,7 @@ class ChatMessage {
       status: MessageStatus.sent,
       isRead: isRead,
       revoked: revoked,
+      hidden: json['hidden'] == true,
     );
   }
 
@@ -167,7 +171,7 @@ class ChatMessage {
     'sender_name': senderName,
     'avatar_url': avatarUrl,
     'content': content,
-    'message_type': messageType == MessageType.image ? 'IMAGE' : 'TEXT',
+    'message_type': messageType.name.toUpperCase(),
     'media_urls': mediaUrls,
     'created_at': createdAt.toIso8601String(),
     'status': status.name,

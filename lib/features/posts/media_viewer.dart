@@ -34,7 +34,11 @@ class _MediaViewerState extends State<MediaViewer> {
       itemCount: widget.media.length,
       onPageChanged: (v) => setState(() => _index = v),
       itemBuilder: (context, i) => widget.media[i].isVideo
-          ? PostVideo(url: widget.media[i].url, active: i == _index)
+          ? PostVideo(
+              url: widget.media[i].url,
+              thumbnail: widget.media[i].thumbnail,
+              active: i == _index,
+            )
           : InteractiveViewer(
               minScale: 1,
               maxScale: 5,
@@ -50,8 +54,14 @@ class _MediaViewerState extends State<MediaViewer> {
 }
 
 class PostVideo extends StatefulWidget {
-  const PostVideo({super.key, required this.url, required this.active});
+  const PostVideo({
+    super.key,
+    required this.url,
+    this.thumbnail,
+    required this.active,
+  });
   final String url;
+  final String? thumbnail;
   final bool active;
   @override
   State<PostVideo> createState() => _PostVideoState();
@@ -72,7 +82,7 @@ class _PostVideoState extends State<PostVideo> with WidgetsBindingObserver {
     final generation = ++_generation;
     final old = _controller;
     _controller = null;
-    await old?.dispose();
+    if (old != null) await old.dispose();
     if (!mounted) return;
     setState(() => _error = null);
     final next = VideoPlayerController.networkUrl(Uri.parse(widget.url));
@@ -81,6 +91,11 @@ class _PostVideoState extends State<PostVideo> with WidgetsBindingObserver {
       await next.initialize().timeout(const Duration(seconds: 20));
       if (!mounted || generation != _generation) return;
       next.addListener(_changed);
+      if (widget.active &&
+          ModalRoute.isCurrentOf(context) != false &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(next.play());
+      }
       setState(() {});
     } catch (_) {
       if (mounted && generation == _generation) {
@@ -102,7 +117,11 @@ class _PostVideoState extends State<PostVideo> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(PostVideo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.active) unawaited(_controller?.pause());
+    if (!widget.active) {
+      unawaited(_controller?.pause());
+    } else if (!oldWidget.active && _controller?.value.isInitialized == true) {
+      unawaited(_controller?.play());
+    }
   }
 
   @override
@@ -124,7 +143,14 @@ class _PostVideoState extends State<PostVideo> with WidgetsBindingObserver {
     final c = _controller;
     if (_error != null) return AppErrorState(message: _error!, onRetry: _load);
     if (c == null || !c.value.isInitialized) {
-      return const AppLoadingState(message: 'Đang tải…');
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (widget.thumbnail?.isNotEmpty == true)
+            AppNetworkImage(url: widget.thumbnail, fit: BoxFit.contain),
+          const AppLoadingState(),
+        ],
+      );
     }
     return Center(
       child: SingleChildScrollView(

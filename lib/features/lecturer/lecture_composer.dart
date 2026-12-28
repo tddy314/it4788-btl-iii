@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -261,7 +263,7 @@ class _LectureComposerState extends State<LectureComposer> {
                         'Chưa xác nhận bài đã đăng. '
                         'Quay lại bảng tin hoặc bài viết của bạn để kiểm tra; không tự gửi lại.',
                       ),
-                    DropdownButtonFormField<int>(
+                    SqbSelect<int>(
                       initialValue: _subject,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Môn học'),

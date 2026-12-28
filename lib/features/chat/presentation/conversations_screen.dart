@@ -1,3 +1,4 @@
+import '../../../app/reconnect.dart';
 import '../../../core/widgets/app_glass_surface.dart';
 
 import 'package:flutter/material.dart';
@@ -19,7 +20,13 @@ class ConversationsScreen extends StatefulWidget {
   State<ConversationsScreen> createState() => _ConversationsScreenState();
 }
 
-class _ConversationsScreenState extends State<ConversationsScreen> {
+class _ConversationsScreenState extends State<ConversationsScreen>
+    with Reconnect<ConversationsScreen> {
+  @override
+  void onReconnect() {
+    _controller?.refresh();
+  }
+
   ConversationsController? _controller;
   ChatRepository? _repository;
   String _currentUserId = 'anonymous';
@@ -82,6 +89,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       '/chat',
       arguments: {
         'conversationId': conv.conversationId,
+        'partnerId': conv.partnerId,
+        'direct': conv.type == 'DIRECT',
         'partnerName': conv.displayName,
         'partnerAvatarUrl': conv.displayAvatarUrl,
       },

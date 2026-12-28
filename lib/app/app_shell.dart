@@ -8,6 +8,8 @@ import '../core/widgets/app_states.dart';
 enum AppTab { feed, questionBank, friends, notifications, profile, messages }
 
 /// Chỉ khung điều hướng. Các feature cung cấp nội dung qua builders.
+final chatOpen = ValueNotifier(false);
+
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -98,7 +100,7 @@ class _AppShellState extends State<AppShell> {
     Icons.home_outlined,
     Icons.menu_book_outlined,
     Icons.people_outline,
-    Icons.favorite_border_rounded,
+    Icons.notifications_none_rounded,
     Icons.person_outline,
     Icons.chat_bubble_outline_rounded,
   ];
@@ -106,7 +108,7 @@ class _AppShellState extends State<AppShell> {
     Icons.home_rounded,
     Icons.menu_book_rounded,
     Icons.people_rounded,
-    Icons.favorite_rounded,
+    Icons.notifications_rounded,
     Icons.person_rounded,
     Icons.chat_bubble_rounded,
   ];
@@ -221,8 +223,13 @@ class _AppShellState extends State<AppShell> {
         shell: this,
         selected: _selected,
         child: Scaffold(
+          resizeToAvoidBottomInset: false,
           body: widget.navigator,
-          bottomNavigationBar: _bar(context),
+          bottomNavigationBar: ValueListenableBuilder<bool>(
+            valueListenable: chatOpen,
+            builder: (context, open, _) =>
+                open ? const SizedBox.shrink() : _bar(context),
+          ),
         ),
       ),
     );

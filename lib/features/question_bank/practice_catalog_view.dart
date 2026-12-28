@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -173,7 +175,7 @@ class _PracticeCatalogViewState extends State<PracticeCatalogView>
               return const SizedBox.shrink();
             }
             final known = subjects.any((s) => s.id == _subjectId);
-            return DropdownButtonFormField<int?>(
+            return SqbSelect<int?>(
               initialValue: known ? _subjectId : null,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Môn học'),

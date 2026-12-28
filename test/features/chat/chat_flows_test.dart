@@ -171,6 +171,22 @@ Map<String, dynamic> message(
 };
 
 void main() {
+  test('History without a client ID does not lock input after 10 sends or reopening', () async {
+    final drafts = DraftStore(MemoryStore());
+    final c = controller(TestChatRepository(), drafts: drafts);
+    await c.initialize();
+    for (var i = 0; i < 14; i++) {
+      expect(await c.sendTextMessage('Tin $i'), isTrue);
+      expect(c.canCompose, isTrue);
+    }
+    c.dispose();
+    final next = controller(TestChatRepository(), drafts: drafts);
+    await next.initialize();
+    expect(next.canCompose, isTrue);
+    expect(await next.sendTextMessage('Tiếp tục'), isTrue);
+    next.dispose();
+  });
+
   test(
     'A long realtime stream bounds RAM while preserving the pending outbox',
     () async {

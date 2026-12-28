@@ -1,3 +1,4 @@
+import '../../app/reconnect.dart';
 import '../search/post_search_screen.dart';
 import 'profile_posts_screen.dart';
 import '../../core/widgets/app_glass_surface.dart';
@@ -40,7 +41,13 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen>
+    with Reconnect<ProfileScreen> {
+  @override
+  void onReconnect() {
+    _controller.load();
+  }
+
   SocialRepository? _social;
   late ProfileController _controller;
   int _revision = 0;
@@ -79,13 +86,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _act(SocialAction action) async {
     if (widget.changes.busy || !_controller.writable) return;
-    if ([SocialAction.block, SocialAction.unfriend].contains(action)) {
+    if ([
+      SocialAction.block,
+      SocialAction.unfriend,
+      SocialAction.cancelRequest,
+    ].contains(action)) {
       final confirmed = await confirmSocialAction(
         context,
         action.label,
         action == SocialAction.block
             ? 'Chặn người dùng này sẽ hủy quan hệ bạn bè và theo dõi hai chiều. '
                   'Bỏ chặn không tự khôi phục các quan hệ đó.'
+            : action == SocialAction.cancelRequest
+            ? 'Bạn có muốn hủy lời mời kết bạn?'
             : 'Bạn có muốn hủy kết bạn với người này?',
       );
       if (!confirmed || !mounted) return;
@@ -206,7 +219,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             _actions(),
                           const SizedBox(height: 16),
                           ListTile(
-                            leading: const Icon(Icons.military_tech_outlined),
+                            leading: const Icon(
+                              Icons.workspace_premium_rounded,
+                              color: Color(0xFFE5AB39),
+                            ),
                             title: const Text('Huy hiệu'),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => Navigator.push(

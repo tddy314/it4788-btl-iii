@@ -24,6 +24,7 @@ class ConversationItem {
   final String? partnerId;
 
   ConversationItem copyWith({
+    String? partnerId,
     String? lastMessageContent,
     String? lastMessageId,
     int? unreadCount,
@@ -37,7 +38,7 @@ class ConversationItem {
     lastMessageId: lastMessageId ?? this.lastMessageId,
     unreadCount: unreadCount ?? this.unreadCount,
     updatedAt: updatedAt ?? this.updatedAt,
-    partnerId: partnerId,
+    partnerId: partnerId ?? this.partnerId,
   );
 
   factory ConversationItem.fromJson(

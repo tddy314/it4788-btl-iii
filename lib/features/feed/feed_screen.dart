@@ -1,3 +1,4 @@
+import '../../app/reconnect.dart';
 import '../games/games_screen.dart';
 
 import 'dart:async';
@@ -32,8 +33,32 @@ class FeedScreen extends StatefulWidget {
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
-class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
+class _FeedScreenState extends State<FeedScreen>
+    with WidgetsBindingObserver, Reconnect<FeedScreen> {
+  @override
+  void onReconnect() {
+    _refresh();
+    _avatar();
+  }
+
   PagedController<FeedItem>? _controller;
+  String? _avatarUrl;
+  Future<void> _avatar() async {
+    final deps = AppScope.of(context);
+    final id = deps.session.tokens?.userId;
+    try {
+      final url = await deps.api.get(
+        'users/me',
+        decode: (data) => data is Map && data['user_id'].toString() == id
+            ? data['avatar_url'] as String?
+            : null,
+      );
+      if (mounted && deps.session.tokens?.userId == id) {
+        setState(() => _avatarUrl = url);
+      }
+    } catch (_) {}
+  }
+
   late FeedRepository _feed;
   late PostsRepository _posts;
   final _scroll = ScrollController();
@@ -67,6 +92,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     }
     if (_controller != null) return;
     final d = AppScope.of(context);
+    _avatar();
     _feed = FeedRepository(d.api, onPostUnavailable: _remove);
     _posts = PostsRepository(d.api);
     _controller = PagedController(
@@ -116,6 +142,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
           : Post.fromJson(pending['original']);
       await Navigator.of(context).push<int>(
         MaterialPageRoute(
+          settings: const RouteSettings(name: "/recovered-compose"),
           builder: (_) => PostComposerScreen(original: original),
         ),
       );
@@ -392,7 +419,11 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
                                 ),
                                 child: Row(
                                   children: [
-                                    const AppAvatar(name: '', size: 36),
+                                    AppAvatar(
+                                      imageUrl: _avatarUrl,
+                                      name: '',
+                                      size: 36,
+                                    ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: AppGlassSurface(

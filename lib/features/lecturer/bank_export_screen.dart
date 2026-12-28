@@ -1,3 +1,4 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -92,7 +93,7 @@ class _BankExportScreenState extends State<BankExportScreen> {
               const SizedBox(height: 20),
               if (subjects.isEmpty)
                 const Text('Chưa có môn được phân công trong học kỳ hiện tại.'),
-              DropdownButtonFormField<int>(
+              SqbSelect<int>(
                 key: ValueKey(subjects.keys.join(',')),
                 initialValue: subjects.containsKey(_subject) ? _subject : null,
                 isExpanded: true,
@@ -106,7 +107,7 @@ class _BankExportScreenState extends State<BankExportScreen> {
                 onChanged: _busy ? null : (v) => setState(() => _subject = v),
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
+              SqbSelect<String>(
                 initialValue: _format,
                 decoration: const InputDecoration(labelText: 'Định dạng'),
                 items: const [

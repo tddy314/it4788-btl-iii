@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -266,7 +268,7 @@ class _QuestionEditorState extends State<QuestionEditor> {
                       onChanged: (_) => unawaited(_saveDraft()),
                     ),
                     const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
+                    SqbSelect<String>(
                       initialValue: _difficulty,
                       decoration: const InputDecoration(labelText: 'Độ khó'),
                       items: difficulties.entries
@@ -325,7 +327,7 @@ class _QuestionEditorState extends State<QuestionEditor> {
       final selected = _topicChange;
       return Padding(
         padding: const EdgeInsets.only(top: 16),
-        child: DropdownButtonFormField<int>(
+        child: SqbSelect<int>(
           initialValue: selected ?? -1,
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Chủ đề'),

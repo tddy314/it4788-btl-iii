@@ -1,3 +1,4 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it4788_btl/app/app_scope.dart';
@@ -59,7 +60,7 @@ void main() {
       await tester.tap(find.text('Câu hỏi theo môn'));
       await settleReads(tester);
       expect(find.text('Ôn tập đa nền tảng'), findsOneWidget);
-      await tester.tap(find.byType(DropdownButtonFormField<int?>));
+      await tester.tap(find.byType(SqbSelect<int?>));
       await settleReads(tester);
       await tester.tap(find.textContaining('IT4788').last);
       await settleReads(tester);

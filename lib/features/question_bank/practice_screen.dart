@@ -400,7 +400,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
               else
                 Text(
                   'Đáp án đúng: ${(correctKeys.toList()..sort()).join(', ')}',
-                  style: text.bodyMedium,
+                  style: text.bodyMedium?.copyWith(color: answerGreen(context)),
                 ),
               if (explanation != null && explanation.isNotEmpty) ...[
                 const SizedBox(height: 4),
@@ -474,7 +474,11 @@ class _AnsweredOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (background, icon, color) = correct
-        ? (scheme.primaryContainer, Icons.check_circle, scheme.primary)
+        ? (
+            answerGreen(context).withValues(alpha: .11),
+            Icons.check_circle,
+            answerGreen(context),
+          )
         : selected
         ? (scheme.errorContainer, Icons.cancel, scheme.error)
         : (null, Icons.radio_button_unchecked, scheme.outline);
@@ -490,7 +494,12 @@ class _AnsweredOption extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: color),
           const SizedBox(width: 8),
-          Expanded(child: Text('${option.key}. ${option.text}')),
+          Expanded(
+            child: Text(
+              '${option.key}. ${option.text}',
+              style: correct ? TextStyle(color: answerGreen(context)) : null,
+            ),
+          ),
           if (selected)
             Text('Bạn chọn', style: Theme.of(context).textTheme.labelSmall),
         ],

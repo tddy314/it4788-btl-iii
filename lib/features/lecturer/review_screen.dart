@@ -1,3 +1,4 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_network_image.dart';
@@ -496,7 +497,7 @@ class _RejectionDialogState extends State<_RejectionDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DropdownButtonFormField<String>(
+            SqbSelect<String>(
               initialValue: _code,
               isExpanded: true,
               items: _codes.entries

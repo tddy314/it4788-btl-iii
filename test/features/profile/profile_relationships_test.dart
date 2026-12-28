@@ -653,6 +653,9 @@ void main() {
       expect(find.text('Xác nhận'), findsNothing);
       await tester.tap(find.text('Hủy lời mời'));
       await tester.pumpAndSettle();
+      expect(find.text('Bạn có muốn hủy lời mời kết bạn?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Hủy lời mời'));
+      await tester.pumpAndSettle();
       expect(find.text('Kết bạn'), findsOneWidget);
       await tester.tap(find.text('Kết bạn'));
       await tester.pumpAndSettle();

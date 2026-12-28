@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -218,13 +220,13 @@ void main() {
       });
       await tester.pumpWidget(app(BankExportScreen(repository: repo)));
       await settleReads(tester);
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.tap(find.byType(SqbSelect<int>));
       await settleReads(tester);
       expect(find.text('Mạng máy tính'), findsOneWidget);
       expect(find.text('Môn kỳ cũ'), findsNothing);
       await tester.tap(find.text('Mạng máy tính'));
       await settleReads(tester);
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(SqbSelect<String>));
       await settleReads(tester);
       await tester.tap(find.text('Excel').last);
       await settleReads(tester);

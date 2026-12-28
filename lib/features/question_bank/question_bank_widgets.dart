@@ -40,7 +40,10 @@ class QbStatusChip extends StatelessWidget {
         scheme.onSurfaceVariant,
       ),
       QbTone.info => (scheme.secondaryContainer, scheme.onSecondaryContainer),
-      QbTone.positive => (scheme.primaryContainer, scheme.onPrimaryContainer),
+      QbTone.positive => (
+        answerGreen(context).withValues(alpha: .12),
+        answerGreen(context),
+      ),
       QbTone.negative => (scheme.errorContainer, scheme.onErrorContainer),
     };
     return Container(
@@ -57,6 +60,11 @@ class QbStatusChip extends StatelessWidget {
     );
   }
 }
+
+Color answerGreen(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? Colors.greenAccent.shade100
+    : Colors.green.shade800;
 
 enum QbTone { neutral, info, positive, negative }
 

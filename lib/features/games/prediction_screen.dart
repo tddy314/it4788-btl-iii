@@ -118,7 +118,12 @@ class _PredictionState extends State<PredictionScreen> {
           return;
       }
     } catch (e) {
-      error = game == Challenge.ai && e is AppFailure && e.statusCode == 404
+      error =
+          game == Challenge.ai &&
+              e is AppFailure &&
+              (e.statusCode == 404 ||
+                  e.statusCode == 400 ||
+                  e.kind == FailureKind.rejected)
           ? 'Chưa có phiên Truy tìm AI. Hãy quay lại vào thứ Bảy.'
           : gameError(e);
     } finally {

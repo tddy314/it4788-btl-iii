@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -590,7 +592,7 @@ class _QuestionEditor extends StatelessWidget {
             const SizedBox(height: 12),
             Text('Mức tự tin của bạn (0–4) *', style: text.titleSmall),
             const SizedBox(height: 4),
-            DropdownButtonFormField<int>(
+            SqbSelect<int>(
               key: ValueKey('$key-confidence-${question.confidence}'),
               initialValue: question.confidence,
               isExpanded: true,

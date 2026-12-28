@@ -228,7 +228,7 @@ class ConversationsController extends ChangeNotifier {
 
   ConversationItem _safePreview(ConversationItem item) =>
       _removedPreviews.contains(item.lastMessageId)
-      ? item.copyWith(lastMessageContent: 'Tin nhắn không còn hiển thị.')
+      ? item.copyWith(lastMessageContent: '')
       : item;
 
   Future<void> _savePreviewChanges() async {

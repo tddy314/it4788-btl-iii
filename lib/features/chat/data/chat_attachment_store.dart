@@ -39,10 +39,16 @@ class ChatAttachmentStore {
         bytes.length >= 12 &&
         String.fromCharCodes(bytes.take(4)) == 'RIFF' &&
         String.fromCharCodes(bytes.skip(8).take(4)) == 'WEBP';
-    if (!png && !jpeg && !webp) {
+    final gif =
+        bytes.length >= 6 &&
+        const [
+          'GIF87a',
+          'GIF89a',
+        ].contains(String.fromCharCodes(bytes.take(6)));
+    if (!gif && !png && !jpeg && !webp) {
       throw const AppFailure(
         FailureKind.rejected,
-        'Chỉ hỗ trợ ảnh tĩnh JPEG, PNG hoặc WebP.',
+        'Chỉ hỗ trợ JPEG, PNG, GIF hoặc WebP.',
       );
     }
     try {
@@ -54,7 +60,7 @@ class ChatAttachmentStore {
             targetWidth: descriptor.width.clamp(1, 512),
           );
           try {
-            if (codec.frameCount != 1) {
+            if (!gif && codec.frameCount != 1) {
               throw const AppFailure(
                 FailureKind.rejected,
                 'Không hỗ trợ ảnh động. Hãy chọn ảnh tĩnh.',
@@ -79,7 +85,9 @@ class ChatAttachmentStore {
         'Ảnh bị hỏng hoặc không đọc được. Hãy chọn ảnh khác.',
       );
     }
-    return png
+    return gif
+        ? 'gif'
+        : png
         ? 'png'
         : jpeg
         ? 'jpg'

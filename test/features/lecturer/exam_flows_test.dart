@@ -1,3 +1,4 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,7 +44,7 @@ void main() {
         MaterialApp(home: GenerateExamScreen(repository: repo)),
       );
       await settleReads(tester);
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
+      await tester.tap(find.byType(SqbSelect<int>));
       await settleReads(tester);
       await tester.tap(find.text('Mạng máy tính').last);
       await settleReads(tester);

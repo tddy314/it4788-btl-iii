@@ -9,6 +9,9 @@
 
 ## 1. Phạm vi đã chốt với nhóm
 
+- **28/12/2026.** Dùng chung Android và iOS. Ẩn thanh tab khi mở /chat và khi khôi phục trình soạn sau camera. Mở hồ sơ từ tiêu đề chat chỉ bằng ID thật. Xóa ME ẩn hẳn, EVERYONE chỉ để dấu thu hồi. Chọn nhiều ảnh gửi tuần tự, GIF tối đa 4 MiB như ảnh chat. Không react MESSAGE khi Swagger chưa cho phép. Không khóa ô nhập vì các tin cũ thiếu xác nhận, không tự phát lại tin.
+- Dùng chuông cho Thông báo, SqbSelect cho lựa chọn trong thẻ, xanh lá cho đáp án đúng. Xác nhận trước khi hủy lời mời. Sửa bài chưa gửi phải lấy lại phạm vi gốc khi mở nháp, giữ đúng phạm vi đã gửi nếu đang đối soát. Không thêm nút đóng ứng dụng.
+
 - **Giới hạn API 24/12/2026.** Chỉ dùng API hiện có cho chức năng nghiệp vụ, không dựng dữ liệu thay backend hoặc gọi endpoint tự đoán. Xem [bảng kiểm API](docs/API_AUDIT.md) đối chiếu OpenAPI 1.0.0 tại /api/v1/docs/openapi.json. Các thao tác UI cục bộ như vuốt tab không cần endpoint. Giữ phân biệt thông báo tổng hợp từ dữ liệu API thật với thông báo server. Không gửi COMMENT lên react. Danh sách trò chuyện ẩn nội dung last_message khi revoked=true, không lưu bản xem trước cũ từ phản hồi đó.
 
 - **Vuốt ngang 24/12/2026.** Trên trang gốc, vuốt trái sang tab kế tiếp và vuốt phải về tab trước theo thứ tự Bảng tin → Ngân hàng → Bạn bè → Thông báo → Tin nhắn → Cá nhân. Dừng ở hai đầu. Dùng lại AppShell._select và IndexedStack để giữ trạng thái. Ưu tiên vùng cuộn ngang con. Riêng TabBarView Ngân hàng của sinh viên và giảng viên ở trang gốc chuyển mục bằng chạm tiêu đề, còn trang riêng giữ cách vuốt cũ. Không gắn thao tác này lên trang chi tiết hay trình soạn.
@@ -405,7 +408,7 @@ Dependencies đã có trong `pubspec.yaml`: Flutter localizations, `dio`, `flutt
 
 ## 6. Hợp đồng nghiệp vụ & API cần nhớ
 
-- PDF quy định nghiệp vụ; Swagger quy định hợp đồng API hiện tại. Có endpoint không đồng nghĩa phải đưa tính năng vào app. PDF trang 25 cấm lập nhóm chat, trang 27 cấm tham gia/tạo nhóm và không làm việc với ảnh động: giữ chat 1–1, không có lối gửi GIF. Những API có thể hỗ trợ thêm (nhóm, reaction khác Like, ảnh/sửa bình luận, xóa tài khoản) không tự mở rộng giao diện. Nếu hai nguồn mâu thuẫn, ghi khác biệt cụ thể và phần cần xác nhận; không tự bịa hợp đồng.
+- PDF quy định nghiệp vụ; Swagger quy định hợp đồng API hiện tại. Có endpoint không đồng nghĩa phải đưa tính năng vào app. PDF trang 25 cấm lập nhóm chat, trang 27 giới hạn nhóm và ảnh động. Yêu cầu 28/12/2026 cho phép GIF từ thư viện riêng trong chat 1–1 qua API upload và STOMP hiện có. Giữ giới hạn ảnh tĩnh ở bài viết và hồ sơ. Những API có thể hỗ trợ thêm (nhóm, reaction khác Like, ảnh/sửa bình luận, xóa tài khoản) không tự mở rộng giao diện. Nếu hai nguồn mâu thuẫn, ghi khác biệt cụ thể và phần cần xác nhận; không tự bịa hợp đồng.
 - **Bắt buộc đọc kỹ Swagger từng endpoint trước khi code hoặc sửa tích hợp:** method/path, token/quyền, nền tảng, content type, tham số, enum/nullability, phân trang và response thành công/thất bại. Không chỉ sao chép JSON ví dụ hoặc suy đoán theo tên API. [Swagger](https://snsqb.duckdns.org/api/v1/swagger-ui/index.html), [OpenAPI JSON](https://snsqb.duckdns.org/api/v1/docs/openapi.json).
 - Phân biệt ví dụ với schema và response thật. Nếu Swagger khác server, ghi nhận khác biệt không chứa thông tin đăng nhập/token, cập nhật mapping/test phù hợp; không coi mọi HTTP 200 là thành công hoặc báo tích hợp thật chỉ từ test giả. Phần chưa kiểm chứng phải ghi rõ.
 - **Base URL:** `https://snsqb.duckdns.org/api/v1/`

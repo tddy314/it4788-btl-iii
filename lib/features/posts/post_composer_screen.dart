@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -227,8 +229,13 @@ class _PostComposerScreenState extends State<PostComposerScreen>
             controller: widget.scrollController,
             padding: const EdgeInsets.all(16),
             children: [
-              DropdownButtonFormField<String>(
-                key: ValueKey('post-visibility-${c.visibility}'),
+              if (c.message?.startsWith('Đã khôi phục') == true)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(c.message!),
+                ),
+              SqbSelect<String>(
+                style: Theme.of(context).textTheme.bodySmall,
                 initialValue: PostVisibility.fromValue(c.visibility)?.value,
                 isExpanded: true,
                 decoration: const InputDecoration(
@@ -320,7 +327,9 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                         : 'Ảnh đã chọn',
                   ),
                   subtitle: Text(
-                    media.uncertain
+                    media.uncertain && c.busy
+                        ? 'Đang tải lên…'
+                        : media.uncertain
                         ? 'Chưa rõ kết quả tải lên'
                         : media.uploaded != null
                         ? 'Đã tải lên'
@@ -350,7 +359,7 @@ class _PostComposerScreenState extends State<PostComposerScreen>
               const Text(
                 'Tối đa 4 ảnh tĩnh, mỗi ảnh tối đa 4 MB. Bạn vẫn có thể xem video bài giảng trên bảng tin.',
               ),
-              if (c.message != null)
+              if (c.message != null && !c.message!.startsWith('Đã khôi phục'))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(c.message!),

@@ -1,3 +1,4 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,7 +260,7 @@ void main() {
       await tapVisible(tester, human);
       final confidence = find.descendant(
         of: card,
-        matching: find.byType(DropdownButtonFormField<int>),
+        matching: find.byType(SqbSelect<int>),
       );
       await tapVisible(tester, confidence);
       await tester.tap(find.text('0 · Sai hoàn toàn').last);

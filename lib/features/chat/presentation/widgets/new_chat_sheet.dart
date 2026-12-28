@@ -206,11 +206,8 @@ class _NewChatSheetState extends State<NewChatSheet> {
 
   String _subtitleFor(ChatPartnerSummary person) {
     final parts = <String>[
-      if (person.studentCode != null && person.studentCode!.isNotEmpty)
-        'MSSV: ${person.studentCode}',
       if (person.subtitle != null && person.subtitle!.isNotEmpty)
         person.subtitle!,
-      'ID: ${person.userId}',
     ];
     return parts.join(' • ');
   }
@@ -232,144 +229,157 @@ class _NewChatSheetState extends State<NewChatSheet> {
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.8,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Cuộc trò chuyện mới',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom
+                .clamp(0, MediaQuery.sizeOf(context).height * .35),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Cuộc trò chuyện mới',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _creating ? null : _openByIdDialog,
-                    icon: const Icon(Icons.dialpad, size: 18),
-                    label: const Text('Nhập ID'),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: TextField(
-                controller: _searchController,
-                onChanged: _onQueryChanged,
-                decoration: InputDecoration(
-                  hintText: 'Tìm bạn học theo tên hoặc MSSV…',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _query.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            _onQueryChanged('');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: theme.colorScheme.surfaceContainerHighest,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                    TextButton.icon(
+                      onPressed: _creating ? null : _openByIdDialog,
+                      icon: const Icon(Icons.dialpad, size: 18),
+                      label: const Text('Nhập ID'),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            if (_creating) const AppLoadingLine(),
-            if (_errorMessage != null)
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 8,
+                  vertical: 4,
                 ),
-                child: Material(
-                  color: theme.colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          color: theme.colorScheme.onErrorContainer,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: TextStyle(
-                              color: theme.colorScheme.onErrorContainer,
-                              fontSize: 13,
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _onQueryChanged,
+                  decoration: InputDecoration(
+                    hintText: 'Tìm bạn học theo tên hoặc MSSV…',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: _query.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              _onQueryChanged('');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: theme.colorScheme.surfaceContainerHighest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                  ),
+                ),
+              ),
+              if (_creating) const AppLoadingLine(),
+              if (_errorMessage != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Material(
+                    color: theme.colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: theme.colorScheme.onErrorContainer,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _errorMessage!,
+                              style: TextStyle(
+                                color: theme.colorScheme.onErrorContainer,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _query.isEmpty ? 'Bạn bè của bạn' : 'Kết quả tìm kiếm',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _query.isEmpty ? 'Bạn bè của bạn' : 'Kết quả tìm kiếm',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+              Expanded(
+                child: isLoading
+                    ? const AppLoadingState(message: 'Đang tải…')
+                    : items.isEmpty
+                    ? AppEmptyState(
+                        icon: Icons.people_outline,
+                        title: _query.isEmpty
+                            ? 'Chưa có bạn bè'
+                            : 'Không tìm thấy người dùng',
+                        message: _query.isEmpty
+                            ? 'Gõ tên hoặc MSSV bạn học vào ô tìm kiếm phía trên để bắt đầu nhắn tin.'
+                            : 'Hãy thử tìm bằng tên hoặc MSSV khác.',
+                      )
+                    : ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) =>
+                            const Divider(height: 1, indent: 72),
+                        itemBuilder: (context, index) {
+                          final person = items[index];
+                          return ListTile(
+                            enabled: !_creating,
+                            leading: AppAvatar(
+                              imageUrl: person.avatarUrl,
+                              name: person.fullName,
+                              size: 44,
+                            ),
+                            title: Text(
+                              person.fullName,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: _subtitleFor(person).isEmpty
+                                ? null
+                                : Text(_subtitleFor(person)),
+                            trailing: const Icon(Icons.chat_outlined, size: 20),
+                            onTap: () => _startChatWith(person.userId),
+                          );
+                        },
+                      ),
               ),
-            ),
-            Expanded(
-              child: isLoading
-                  ? const AppLoadingState(message: 'Đang tải…')
-                  : items.isEmpty
-                  ? AppEmptyState(
-                      icon: Icons.people_outline,
-                      title: _query.isEmpty
-                          ? 'Chưa có bạn bè'
-                          : 'Không tìm thấy người dùng',
-                      message: _query.isEmpty
-                          ? 'Gõ tên hoặc MSSV bạn học vào ô tìm kiếm phía trên để bắt đầu nhắn tin.'
-                          : 'Hãy thử tìm bằng tên hoặc MSSV khác.',
-                    )
-                  : ListView.separated(
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) =>
-                          const Divider(height: 1, indent: 72),
-                      itemBuilder: (context, index) {
-                        final person = items[index];
-                        return ListTile(
-                          enabled: !_creating,
-                          leading: AppAvatar(
-                            imageUrl: person.avatarUrl,
-                            name: person.fullName,
-                            size: 44,
-                          ),
-                          title: Text(
-                            person.fullName,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(_subtitleFor(person)),
-                          trailing: const Icon(Icons.chat_outlined, size: 20),
-                          onTap: () => _startChatWith(person.userId),
-                        );
-                      },
-                    ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

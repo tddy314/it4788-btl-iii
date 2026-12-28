@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -147,7 +149,7 @@ class _ExamDetailScreenState extends State<ExamDetailScreen> {
                 '${lecturerText(exam['subject_name'])} · ${exam['question_count']} câu',
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
+              SqbSelect<String>(
                 initialValue: _format,
                 decoration: const InputDecoration(labelText: 'Định dạng xuất'),
                 items: const [
@@ -435,7 +437,7 @@ class _GenerateExamScreenState extends State<GenerateExamScreen> {
                         const Text(
                           'Bạn chưa được phân công lớp trong học kỳ hiện tại.',
                         ),
-                      DropdownButtonFormField<int>(
+                      SqbSelect<int>(
                         initialValue: _subject,
                         isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Môn học'),

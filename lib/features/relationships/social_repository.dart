@@ -74,6 +74,7 @@ class SocialRepository {
     return FriendRequestDirection.none;
   }
 
+  Future<bool> blocksUser(String id) => _contains(RelationshipList.blocked, id);
   Future<bool> _contains(RelationshipList kind, String id) async {
     int? cursor;
     final seen = <int>{};

@@ -67,7 +67,10 @@ class ComposerController extends ChangeNotifier {
       if (data != null) {
         // Old drafts inherit the original scope when editing. Never silently
         // widen an existing/private or unknown scope to PUBLIC.
-        if (data.containsKey('visibility')) {
+        if ((original == null ||
+                data['uncertain'] == true ||
+                data['confirmed_id'] != null) &&
+            data.containsKey('visibility')) {
           visibility = textValue(data['visibility']);
         }
         content = data['content'] as String;

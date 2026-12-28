@@ -5,6 +5,7 @@ import '../../../profile/profile_models.dart';
 import '../../../question_bank/question_bank_tab.dart';
 import '../../models/notification_item.dart';
 import 'session_notification_screen.dart';
+import '../../../question_bank/submission_detail_screen.dart';
 import 'lecturer_session_notification_screen.dart';
 import 'notification_detail_screen.dart';
 
@@ -61,8 +62,14 @@ class NotificationDeepLinkHandler {
           }
           await navigator.push(
             MaterialPageRoute<void>(
-              builder: (_) => LecturerSessionNotificationScreen(
-                sessionId: int.parse(target.id),
+              builder: (context) => ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: SafeArea(
+                  bottom: false,
+                  child: LecturerSessionNotificationScreen(
+                    sessionId: int.parse(target.id),
+                  ),
+                ),
               ),
             ),
           );
@@ -82,8 +89,17 @@ class NotificationDeepLinkHandler {
         case 'SESSION':
           await navigator.push(
             MaterialPageRoute<void>(
-              builder: (_) =>
-                  SessionNotificationScreen(sessionId: int.parse(target.id)),
+              builder: (context) => ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: SafeArea(
+                  bottom: false,
+                  child: item.isSupplemental
+                      ? SubmissionDetailScreen(sessionId: int.parse(target.id))
+                      : SessionNotificationScreen(
+                          sessionId: int.parse(target.id),
+                        ),
+                ),
+              ),
             ),
           );
         case 'FRIEND_REQUEST':

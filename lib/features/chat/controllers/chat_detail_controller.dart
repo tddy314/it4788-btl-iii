@@ -49,6 +49,15 @@ class ChatDetailController extends ChangeNotifier {
   final _sending = <String>{};
   final _deleting = <String>{};
   final _pendingDeletes = <String, MessageDeleteScope>{};
+  final _revocations = <String, ChatMessage>{};
+  void _recall(ChatMessage m) {
+    _revocations[m.messageId] = ChatMessage.fromJson({
+      ...m.toJson(),
+      'revoked': true,
+    });
+    if (_revocations.length > 200) _revocations.remove(_revocations.keys.first);
+  }
+
   final _removed = <String>{};
   BigInt? _partnerReadThrough, _pendingRead, _sentRead;
   bool _readVisible = true;
@@ -64,16 +73,16 @@ class ChatDetailController extends ChangeNotifier {
   bool _draftDurable = true;
   bool get _active => !_disposed && _isCurrent();
   bool get ready => _ready;
-  bool get canCompose =>
-      _active && _ready && !_accessDenied && _outbox.length < 10;
+  bool get canCompose => _active && _ready && !_accessDenied;
   bool get accessDenied => _accessDenied;
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   // Keep uncorrelated attempts durable, but show their state once outside history.
-  List<ChatMessage> get visibleMessages => List.unmodifiable(
-    _messages.where(
+  List<ChatMessage> get visibleMessages => [
+    ..._messages.where(
       (m) => m.messageId.isNotEmpty || m.status == MessageStatus.failed,
     ),
-  );
+    if (!_accessDenied) ..._revocations.values,
+  ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   bool get hasUnconfirmedSends =>
       _outbox.any((m) => m.status == MessageStatus.unconfirmed);
   bool get hasSendingMessages =>
@@ -94,6 +103,16 @@ class ChatDetailController extends ChangeNotifier {
 
   void _boundMessages() {
     final pending = _outbox;
+    // Bound old uncertain receipts separately from active writes.
+    final old = pending
+        .where(
+          (m) =>
+              m.status == MessageStatus.unconfirmed &&
+              !_sending.contains(m.clientMsgId),
+        )
+        .skip(10)
+        .toList();
+    pending.removeWhere(old.contains);
     final confirmed = _messages.where((m) => m.messageId.isNotEmpty).toList()
       ..sort((a, b) {
         final date = b.createdAt.compareTo(a.createdAt);
@@ -102,7 +121,10 @@ class ChatDetailController extends ChangeNotifier {
           BigInt.tryParse(a.messageId) ?? BigInt.zero,
         );
       });
-    _messages = [...pending, ...confirmed.take(200 - pending.length)];
+    _messages = [
+      ...pending,
+      ...confirmed.take((200 - pending.length).clamp(0, 200)),
+    ];
   }
 
   Future<void> initialize() async {
@@ -176,6 +198,7 @@ class ChatDetailController extends ChangeNotifier {
     await reconnect();
   }
 
+  Timer? _socketRetry;
   void _setupRealtimeListeners() {
     final stomp = repository.stomp;
     if (stomp == null || !_active) return;
@@ -184,6 +207,17 @@ class ChatDetailController extends ChangeNotifier {
       if (!_active) return;
       if (state == StompConnectionState.disconnected) {
         _sentRead = null;
+        if (_readVisible && !_accessDenied && !_reconnecting) {
+          _socketRetry?.cancel();
+          _socketRetry = Timer(const Duration(seconds: 3), () {
+            if (_active &&
+                _readVisible &&
+                !_accessDenied &&
+                !stomp.isConnected) {
+              unawaited(reconnect());
+            }
+          });
+        }
         for (final m in _outbox.where(
           (m) => m.status == MessageStatus.sending,
         )) {
@@ -202,6 +236,7 @@ class ChatDetailController extends ChangeNotifier {
 
   Future<void> reconnect() async {
     if (!_active) return;
+    _socketRetry?.cancel();
     _readVisible = true;
     if (_reconnecting) return;
     _reconnecting = true;
@@ -280,6 +315,9 @@ class ChatDetailController extends ChangeNotifier {
       case ChatEventType.revoked:
         final id = data['message_id']?.toString();
         if (id != null) {
+          for (final m in _messages.where((m) => m.messageId == id)) {
+            _recall(m);
+          }
           _recordRemoved(id);
           _pendingDeletes.remove(id);
         }
@@ -297,6 +335,7 @@ class ChatDetailController extends ChangeNotifier {
   void pause() {
     if (!_active) return;
     _readVisible = false;
+    _socketRetry?.cancel();
     _sentHistoryTimer?.cancel();
     _sentHistoryTimer = null;
     _sentHistoryQueued = false;
@@ -324,6 +363,9 @@ class ChatDetailController extends ChangeNotifier {
 
   void _mergeMessage(ChatMessage message) {
     if (message.revoked && message.messageId.isNotEmpty) {
+      if (!message.hidden && !_removed.contains(message.messageId)) {
+        _recall(message);
+      }
       _recordRemoved(message.messageId);
       _pendingDeletes.remove(message.messageId);
       _messages.removeWhere((m) => m.messageId == message.messageId);
@@ -606,9 +648,8 @@ class ChatDetailController extends ChangeNotifier {
       '${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}';
   bool _canSend() {
     if (!_active || !_ready || _accessDenied) return false;
-    if (_outbox.length >= 10) {
-      _errorMessage =
-          'Hãy kiểm tra các tin chưa được xác nhận trước khi gửi thêm.';
+    if (_sending.length >= 10) {
+      _errorMessage = 'Đang gửi nhiều tin cùng lúc. Vui lòng chờ rồi thử lại.';
       _notify();
       return false;
     }
@@ -642,7 +683,7 @@ class ChatDetailController extends ChangeNotifier {
 
   Future<void> sendImageMessage(String path) async {
     if (!_canSend()) return;
-    await _addImage(path, '[Hình ảnh]');
+    await _addImage(path, path.endsWith('.gif') ? '[GIF]' : '[Hình ảnh]');
   }
 
   Future<void> _addImage(String path, String text) async {
@@ -653,7 +694,7 @@ class ChatDetailController extends ChangeNotifier {
       senderId: userId,
       senderName: currentUserName,
       content: text,
-      messageType: MessageType.image,
+      messageType: path.endsWith('.gif') ? MessageType.gif : MessageType.image,
       mediaUrls: [path],
       createdAt: DateTime.now(),
       status: MessageStatus.sending,
@@ -677,7 +718,7 @@ class ChatDetailController extends ChangeNotifier {
       await repository.stomp?.connect();
       if (!_active || _accessDenied) return;
       if (repository.stomp?.isConnected != true) throw AppFailure.offline;
-      if (message.messageType == MessageType.image &&
+      if (message.messageType != MessageType.text &&
           message.mediaUrls.isNotEmpty &&
           !message.mediaUrls.first.startsWith('https://')) {
         final uploaded = await repository.uploadChatImage(
@@ -716,6 +757,7 @@ class ChatDetailController extends ChangeNotifier {
           _acks.remove(message.clientMsgId);
           if (!_active) return;
           _setStatus(message.clientMsgId, MessageStatus.unconfirmed);
+          _boundMessages();
           // One bounded follow-up read also covers a delayed server commit.
           _scheduleSentHistory();
           unawaited(_persist());
@@ -733,6 +775,7 @@ class ChatDetailController extends ChangeNotifier {
       }
     } finally {
       _sending.remove(message.clientMsgId);
+      _boundMessages();
       if (_active) {
         await _persist();
         _notify();
@@ -832,6 +875,11 @@ class ChatDetailController extends ChangeNotifier {
       await repository.deleteMessage(id, scope);
       if (!_active) return false;
       _pendingDeletes.remove(id);
+      if (scope == MessageDeleteScope.everyone) {
+        _recall(message);
+      } else {
+        _revocations.remove(id);
+      }
       _recordRemoved(id);
       _messages.removeWhere((m) => m.messageId == id);
       return true;
@@ -885,6 +933,7 @@ class ChatDetailController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     ++_generation;
+    _socketRetry?.cancel();
     _uploadCancel.cancel();
     _typingTimer?.cancel();
     _typingDebounce?.cancel();

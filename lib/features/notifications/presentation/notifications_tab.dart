@@ -173,7 +173,8 @@ class _NotificationsTabState extends State<NotificationsTab> {
                     ),
                   ],
                 ),
-              if (_supplemental?.error != null)
+              if (_supplemental?.error != null &&
+                  _supplemental?.error != controller.errorMessage)
                 MaterialBanner(
                   content: Text(_supplemental!.error!),
                   actions: [

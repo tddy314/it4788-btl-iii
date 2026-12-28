@@ -1,3 +1,4 @@
+import '../../app/reconnect.dart';
 import '../chat/data/chat_repository.dart';
 import '../../core/errors/app_failure.dart';
 import '../../core/widgets/app_glass_surface.dart';
@@ -31,7 +32,13 @@ class RelationshipsScreen extends StatefulWidget {
   State<RelationshipsScreen> createState() => _RelationshipsScreenState();
 }
 
-class _RelationshipsScreenState extends State<RelationshipsScreen> {
+class _RelationshipsScreenState extends State<RelationshipsScreen>
+    with Reconnect<RelationshipsScreen> {
+  @override
+  void onReconnect() {
+    _refresh();
+  }
+
   late SocialRepository _repository;
   final _lists = <RelationshipList, SocialListController<SocialPerson>>{};
   late RelationshipList _selected;
@@ -285,6 +292,8 @@ class _RelationshipsScreenState extends State<RelationshipsScreen> {
         '/chat',
         arguments: {
           'conversationId': conv.conversationId,
+          'partnerId': person.id,
+          'direct': true,
           'partnerName': person.name,
           'partnerAvatarUrl': person.avatar,
         },

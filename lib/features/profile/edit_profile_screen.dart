@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_select.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -411,7 +413,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
+                  SqbSelect<String>(
                     initialValue: _gender,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Giới tính'),

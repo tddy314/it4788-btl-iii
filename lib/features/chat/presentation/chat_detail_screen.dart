@@ -1,3 +1,5 @@
+import '../../../app/reconnect.dart';
+
 import 'package:flutter/material.dart';
 
 import 'dart:async';
@@ -5,6 +7,10 @@ import 'dart:async';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../app/app_scope.dart';
+import '../../profile/profile_models.dart';
+import '../../relationships/social_scope.dart';
+import '../../relationships/social_models.dart';
+import '../../relationships/social_repository.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/widgets/app_network_image.dart';
 import '../../../core/widgets/app_states.dart';
@@ -35,7 +41,15 @@ class ChatDetailScreen extends StatefulWidget {
 }
 
 class _ChatDetailScreenState extends State<ChatDetailScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, Reconnect<ChatDetailScreen> {
+  @override
+  void onReconnect() {
+    if (_controller?.ready == true) {
+      _controller?.reconnect();
+      _checkBlock();
+    }
+  }
+
   ChatDetailController? _controller;
   ChatRepository? _repository;
   bool _invalidArguments = false;
@@ -45,7 +59,65 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
   late String _convId;
   late String _pName;
   String? _pAvatar;
-  bool _isBlocked = false;
+  bool _isBlocked = false, _mine = false, _checking = false;
+  String? _partner;
+  SocialRepository? _socialRepo;
+  void _resolvePartner() {
+    if (_partner != null || !mounted) return;
+    final controller = _controller!;
+    for (final m in controller.messages) {
+      if (m.senderId != controller.userId &&
+          (int.tryParse(m.senderId) ?? 0) > 0) {
+        _partner = m.senderId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _checkBlock();
+        });
+        break;
+      }
+    }
+  }
+
+  Future<void> _checkBlock() async {
+    final id = _partner;
+    final repo = _socialRepo;
+    if (repo == null || id == null || _checking) return;
+    setState(() => _checking = true);
+    try {
+      final own = await repo.blocksUser(id);
+      final blocked = own || (await repo.stats(id)).blocked == true;
+      if (mounted && repo.lease.active) {
+        setState(() {
+          _mine = own;
+          _isBlocked = blocked;
+        });
+      }
+    } catch (_) {
+      // Generic failures cannot establish which user blocked the other.
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _unblock() async {
+    final repo = _socialRepo!;
+    final id = _partner!;
+    if (repo.lease.owner.busy) return;
+    try {
+      await repo.lease.owner.mutate(
+        () => repo.change(SocialAction.unblock, id),
+        unblockedUserId: id,
+      );
+      if (mounted) {
+        await _checkBlock();
+        if (mounted) await _controller?.reconnect();
+      }
+    } on AppFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -55,6 +127,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
       final args = ModalRoute.of(context)?.settings.arguments;
       if (args is Map<String, dynamic>) {
+        _partner = args["partnerId"]?.toString();
         _convId =
             widget.conversationId ?? args['conversationId']?.toString() ?? '';
         _pName =
@@ -90,18 +163,37 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
             .toString(),
       );
       _repository = repository;
+      if (_partner == null) {
+        unawaited(
+          repository.knownPartner(_convId).then((id) {
+            if (!mounted || id == null || _partner != null) return;
+            setState(() => _partner = id);
+            _checkBlock();
+          }),
+        );
+      }
+      final changes = SocialScope.maybeOf(context);
+      if (changes != null) {
+        _socialRepo = SocialRepository(api: deps.api, lease: changes.lease());
+      }
+      _checkBlock();
 
-      _controller = ChatDetailController(
-        repository: repository,
-        draftStore: deps.drafts,
-        userId: userId,
-        currentUserName: 'Tôi',
-        conversationId: _convId,
-        partnerName: _pName,
-        partnerAvatarUrl: _pAvatar,
-        readMarker: inbox == null ? null : () => inbox.readMarker(_convId),
-        isCurrent: () => repository.isActive,
-      )..initialize();
+      _controller =
+          ChatDetailController(
+              repository: repository,
+              draftStore: deps.drafts,
+              userId: userId,
+              currentUserName: 'Tôi',
+              conversationId: _convId,
+              partnerName: _pName,
+              partnerAvatarUrl: _pAvatar,
+              readMarker: inbox == null
+                  ? null
+                  : () => inbox.readMarker(_convId),
+              isCurrent: () => repository.isActive,
+            )
+            ..addListener(_resolvePartner)
+            ..initialize();
 
       _scrollController.addListener(_onScroll);
     }
@@ -119,6 +211,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
     _controller?.dispose();
+    _socialRepo?.dispose();
     _repository?.dispose();
     super.dispose();
   }
@@ -129,7 +222,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_controller?.reconnect());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_controller?.reconnect());
+      _checkBlock();
+    }
     if (state == AppLifecycleState.paused) _controller?.pause();
   }
 
@@ -145,7 +241,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Chọn từ thư viện ảnh'),
+              title: const Text('Chọn ảnh hoặc GIF từ thư viện'),
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
             ),
             ListTile(
@@ -162,13 +258,18 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
     try {
       final picker = ImagePicker();
-      final picked = await picker.pickImage(
-        source: source,
-        maxWidth: 1920,
-        maxHeight: 1920,
-        imageQuality: 85,
-      );
-      if (picked != null && mounted) {
+      final files = source == ImageSource.gallery
+          ? await picker.pickMultiImage(requestFullMetadata: false)
+          : [
+              ?await picker.pickImage(
+                source: source,
+                maxWidth: 1920,
+                maxHeight: 1920,
+                imageQuality: 85,
+              ),
+            ];
+      for (final picked in files) {
+        if (!mounted || _isBlocked) return;
         final path = await ChatAttachmentStore.keep(
           picked.path,
           _controller!.userId,
@@ -177,7 +278,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
               .where((path) => !path.startsWith('https://'))
               .toSet(),
         );
-        if (mounted) {
+        if (mounted && !_isBlocked) {
           await _controller?.sendImageMessage(path);
           _showLatestMessages();
         }
@@ -222,35 +323,53 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         return Scaffold(
           appBar: AppBar(
             titleSpacing: 0,
-            title: Row(
-              children: [
-                AppAvatar(imageUrl: _pAvatar, name: _pName, size: 36),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _pName,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+            title: InkWell(
+              onTap: _partner == null
+                  ? () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Chưa có thông tin người nhận để mở hồ sơ.',
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                      if (controller.isPartnerTyping)
+                    )
+                  : () async {
+                      await Navigator.pushNamed(
+                        context,
+                        ProfileRoutes.user,
+                        arguments: _partner,
+                      );
+                      if (mounted) await _checkBlock();
+                    },
+              child: Row(
+                children: [
+                  AppAvatar(imageUrl: _pAvatar, name: _pName, size: 36),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          'Đang soạn tin…',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontStyle: FontStyle.italic,
+                          _pName,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                    ],
+                        if (controller.isPartnerTyping)
+                          Text(
+                            'Đang soạn tin…',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           body: Column(
@@ -300,7 +419,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 ),
 
               // Nếu đang bị chặn thì hiện banner cảnh báo, ngược lại hiện thanh chat input
-              if (_isBlocked || controller.accessDenied)
+              if (_checking)
+                const AppLoadingLine()
+              else if (_isBlocked || controller.accessDenied)
                 Container(
                   width: double.infinity,
                   color: theme.colorScheme.errorContainer,
@@ -319,7 +440,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                       Expanded(
                         child: Text(
                           _isBlocked
-                              ? 'Bạn không thể gửi tin nhắn cho người này do đã bị chặn.'
+                              ? (_mine
+                                    ? 'Bạn đã chặn người này'
+                                    : 'Bạn đã bị chặn')
                               : controller.errorMessage ?? 'Bạn không có quyền gửi tin nhắn trong cuộc trò chuyện này.',
                           style: TextStyle(
                             color: theme.colorScheme.onErrorContainer,
@@ -328,6 +451,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                           ),
                         ),
                       ),
+                      if (_mine)
+                        TextButton(
+                          onPressed: _unblock,
+                          child: const Text("Bỏ chặn"),
+                        ),
                     ],
                   ),
                 )
@@ -355,10 +483,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     ChatDetailController controller,
   ) {
     final messages = controller.visibleMessages;
-    if (messages.isEmpty &&
-        (controller.hasSendingMessages || controller.hasUnconfirmedSends)) {
-      return const SizedBox.expand();
-    }
+
     if (controller.isLoading && messages.isEmpty) {
       return const AppLoadingState(message: 'Đang tải…');
     }
@@ -436,7 +561,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 ),
               ),
             GestureDetector(
-              onLongPress: message.messageId.isEmpty || controller.isDeleting
+              onLongPress:
+                  message.revoked ||
+                      message.messageId.isEmpty ||
+                      controller.isDeleting
                   ? null
                   : () => _showMessageActions(message),
               child: ChatMessageBubble(
