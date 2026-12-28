@@ -114,7 +114,15 @@ void main() {
     (tester) async {
       await mount(tester);
       final navigator = Navigator.of(tester.element(find.byType(FeedScreen)));
-      final requestsBefore = adapter.requests.length;
+      // The signed-in shell polls the unread count during route animations.
+      // Keep counting every request except that specific background read.
+      final routeRequests = adapter.requests.where(
+        (r) =>
+            !(r.method == 'GET' &&
+                r.uri.path.endsWith('/notifications') &&
+                r.uri.queryParameters['limit'] == '1'),
+      );
+      final requestsBefore = routeRequests.length;
       for (final arg in [
         null,
         {'postId': '-1'},
@@ -125,7 +133,7 @@ void main() {
         navigator.pushNamed(PostRoutes.detail, arguments: arg);
         await tester.pumpAndSettle();
         expect(find.text('Bài viết không hợp lệ.'), findsOneWidget);
-        expect(adapter.requests.length, requestsBefore);
+        expect(routeRequests.length, requestsBefore);
         navigator.pop();
         await tester.pumpAndSettle();
       }
@@ -135,7 +143,7 @@ void main() {
       expect(find.byType(PostDetailScreen), findsOneWidget);
       expect(find.byTooltip('Thích'), findsNothing);
       expect(find.text('Thử lại'), findsOneWidget);
-      expect(adapter.requests.last.path, endsWith('posts/10'));
+      expect(routeRequests.last.path, endsWith('posts/10'));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

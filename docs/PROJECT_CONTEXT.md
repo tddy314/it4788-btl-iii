@@ -2,6 +2,11 @@
 
 > Cập nhật **29/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
 
+## Kiểm thử đường dẫn bài viết · 29/12/2026
+
+- CI Android 7503d52 qua GIPHY Search và analyze, dừng ở test ID bài sai do đếm thêm GET notifications?limit=1. Chỉ loại truy vấn polling này khỏi phép đếm. Không thay đổi app.
+- Đã tái hiện 4/5 request và chạy lại test đó đạt hai lần với flutter_tester trực tiếp, analyze tệp sạch. Bộ test cục bộ dừng tiếp ở ca chặn tác giả do Unsupported operation: Mocked response. Chờ CI chạy đủ 453 ca và build APK. Chưa cài máy.
+
 ## Ngân hàng và xuất video Android · 29/12/2026
 
 - Ngân hàng cho cả hai vai trò thêm Video bài giảng, dùng GET video-posts và giữ danh sách khi chuyển mục. Android dùng Media3 1.9.2 để chuyển và nén video khi cần, có tiến độ và hủy. Kiểm tra thời lượng 1–10 giây và MP4 tối đa 10 MiB. Khả năng đọc và chuyển tùy codec thiết bị.
