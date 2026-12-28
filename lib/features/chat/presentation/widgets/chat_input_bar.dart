@@ -10,9 +10,11 @@ class ChatInputBar extends StatefulWidget {
     required this.onTextChanged,
     required this.onSendText,
     required this.onPickImage,
+    this.onPickGif,
     this.enabled = true,
   });
 
+  final VoidCallback? onPickGif;
   final String initialText;
   final ValueChanged<String> onTextChanged;
   final Future<bool> Function(String) onSendText;
@@ -135,6 +137,12 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   onPressed: widget.onPickImage,
                 ),
 
+                if (widget.onPickGif != null)
+                  IconButton(
+                    tooltip: 'Chọn GIF',
+                    icon: const Icon(Icons.gif_box_outlined),
+                    onPressed: widget.onPickGif,
+                  ),
                 // Nút chọn emote (Ký tự đặc biệt theo yêu cầu Slide 28)
                 IconButton(
                   tooltip: 'Biểu tượng cảm xúc',
