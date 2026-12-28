@@ -97,6 +97,30 @@ class NotificationController extends ChangeNotifier {
     }
   }
 
+  bool _polling = false;
+  Future<void> pollUnread() async {
+    if (!_active || _polling || _isLoading || _isLoadingMore || _writing) {
+      return;
+    }
+    final version = _generation;
+    _polling = true;
+    try {
+      final page = await repository.fetchNotifications(limit: 1);
+      if (_active &&
+          version == _generation &&
+          !_isLoadingMore &&
+          !_writing &&
+          page.unreadCount != _unreadCount) {
+        _unreadCount = page.unreadCount;
+        _notify();
+      }
+    } on AppFailure {
+      // Keep the previous count until the next successful poll.
+    } finally {
+      _polling = false;
+    }
+  }
+
   Future<void> refresh() {
     if (!_active) return Future.value();
     if (_isLoading || _writing) {

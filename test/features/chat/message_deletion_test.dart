@@ -1,3 +1,5 @@
+import 'package:it4788_btl/features/chat/presentation/widgets/gif_picker_sheet.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -97,6 +99,13 @@ void main() {
       c.dispose();
     },
   );
+  test('GIF local search accepts Vietnamese and English without a key', () {
+    final cats = GifPickerSheet.searchLocal('mèo');
+    expect(cats, isNotEmpty);
+    expect(GifPickerSheet.searchLocal(' CAT '), cats);
+    expect(GifPickerSheet.searchLocal('meo cute'), cats);
+    expect(GifPickerSheet.searchLocal('unknown-xyz'), isEmpty);
+  });
   test('GIPHY uses HTTPS and rejects lookalike domains', () {
     expect(isGiphyUrl('https://media2.giphy.com/media/id/200.gif?x=1'), isTrue);
     expect(isGiphyUrl('https://media.giphy.com.example.org/200.gif'), isFalse);

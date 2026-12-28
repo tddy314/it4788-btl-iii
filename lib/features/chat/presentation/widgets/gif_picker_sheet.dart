@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -11,6 +13,8 @@ bool isGifUrl(String url) {
 
 class GifPickerSheet extends StatefulWidget {
   const GifPickerSheet({super.key});
+  static List<String> searchLocal(String query) =>
+      _GifPickerSheetState.local(query.trim());
 
   @override
   State<GifPickerSheet> createState() => _GifPickerSheetState();
@@ -97,40 +101,70 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
     _gifs = _curatedGifs[_selectedCategory] ?? _curatedGifs.values.first;
   }
 
+  Timer? _timer;
+  CancelToken? _token;
+  final _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 10),
+    ),
+  );
+  String? _notice;
+  static const tags = {
+    'Mèo cute': 'meo cat kitten kitty',
+    'Haha': 'cuoi cười vui funny laugh lol happy',
+    'Thả tim': 'tha tim yêu yeu love heart kiss',
+    'Vỗ tay': 'vo tay clap applause bravo',
+    'Khóc': 'khoc buồn buon sad cry tears',
+    'Chill': 'relax cool thư giãn',
+    'Chúc mừng': 'chuc mung party celebrate birthday sinh nhật',
+    'Thịnh hành': 'thinh hanh trending hot popular',
+  };
+  void _cancel() {
+    _timer?.cancel();
+    _token?.cancel();
+    _request++;
+  }
+
+  void _changed(String q) {
+    _cancel();
+    if (q.trim().isEmpty || _key.isEmpty) {
+      _searchGifs(q);
+      return;
+    }
+    _timer = Timer(const Duration(milliseconds: 350), () => _searchGifs(q));
+  }
+
+  static List<String> local(String trimmed) {
+    final words = trimmed.toLowerCase().split(RegExp(r'\s+'));
+    return trimmed.isEmpty
+        ? _curatedGifs.values.first
+        : _curatedGifs.entries
+              .where((e) {
+                final labels = '${e.key} ${tags[e.key]}'.toLowerCase();
+                return words.every(labels.contains);
+              })
+              .expand((e) => e.value)
+              .toSet()
+              .toList();
+  }
+
   Future<void> _searchGifs(String query) async {
-    final request = ++_request;
+    _cancel();
+    final request = _request;
     final trimmed = query.trim();
-    if (_key.isEmpty && trimmed.isNotEmpty) {
-      setState(() {
-        _selectedCategory = '';
-        _gifs = _curatedGifs.entries
-            .where((e) => e.key.toLowerCase().contains(trimmed.toLowerCase()))
-            .expand((e) => e.value)
-            .toSet()
-            .toList();
-      });
-      return;
-    }
-    if (trimmed.isEmpty) {
-      setState(() {
-        _gifs = _curatedGifs[_selectedCategory] ?? _curatedGifs.values.first;
-        _isLoading = false;
-      });
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
+    setState(() {
+      _notice = null;
+      _selectedCategory = trimmed.isEmpty ? 'Thịnh hành' : '';
+      _isLoading = _key.isNotEmpty && trimmed.isNotEmpty;
+      _gifs = local(trimmed);
+    });
+    if (!_isLoading) return;
     try {
-      // Tìm kiếm trực tiếp qua GIPHY Public API
-      final dio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 8),
-          receiveTimeout: const Duration(seconds: 10),
-        ),
-      );
-      final resp = await dio.get<Map<String, dynamic>>(
+      _token = CancelToken();
+      final resp = await _dio.get<Map<String, dynamic>>(
         'https://api.giphy.com/v1/gifs/search',
+        cancelToken: _token,
         queryParameters: {
           'api_key': _key,
           'q': trimmed,
@@ -155,16 +189,14 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
 
       if (mounted && request == _request) {
         setState(() {
-          _gifs = urls.isNotEmpty
-              ? urls
-              : (_curatedGifs[_selectedCategory] ?? []);
+          _gifs = {...urls, ..._gifs}.toList();
           _isLoading = false;
         });
       }
     } catch (_) {
       if (mounted && request == _request) {
         setState(() {
-          _gifs = _curatedGifs[_selectedCategory] ?? _curatedGifs.values.first;
+          _notice = 'Không tải được GIPHY. Đang tìm trong bộ GIF có sẵn.';
           _isLoading = false;
         });
       }
@@ -173,6 +205,8 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
 
   @override
   void dispose() {
+    _cancel();
+    _dio.close(force: true);
     _searchController.dispose();
     super.dispose();
   }
@@ -223,10 +257,11 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
                 ),
                 child: TextField(
                   controller: _searchController,
+                  onChanged: _changed,
                   onSubmitted: _searchGifs,
                   decoration: InputDecoration(
                     hintText: _key.isEmpty
-                        ? 'Tìm theo danh mục GIF'
+                        ? 'Tìm GIF có sẵn: mèo, love…'
                         : 'Tìm kiếm GIF động (ví dụ: cat, haha, dance…)…',
                     prefixIcon: const Icon(Icons.search, size: 20),
                     suffixIcon: IconButton(
@@ -264,7 +299,8 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
                       onSelected: (selected) {
                         if (selected) {
                           setState(() {
-                            _request++;
+                            _cancel();
+                            _notice = null;
                             _isLoading = false;
                             _selectedCategory = cat;
                             _searchController.clear();
@@ -277,6 +313,7 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
                 ),
               ),
 
+              if (_notice != null) Text(_notice!),
               const Divider(height: 1),
 
               // Lưới hiển thị GIF

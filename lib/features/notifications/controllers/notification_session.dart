@@ -36,6 +36,20 @@ class NotificationSession extends ChangeNotifier
       dependencies.session.tokens?.userId == _userId &&
       (_controller?.unreadCount ?? 0) > 0;
 
+  Timer? _timer;
+  void _schedulePolling() {
+    _timer?.cancel();
+    if (_disposed ||
+        !_foreground ||
+        _controller == null ||
+        _connection == ConnectionStatus.offline) {
+      return;
+    }
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!_initializing) unawaited(_controller!.pollUnread());
+    });
+  }
+
   void _sessionChanged() {
     final userId = dependencies.session.tokens?.userId;
     if (_disposed || userId == _userId) return;
@@ -73,6 +87,7 @@ class NotificationSession extends ChangeNotifier
         }),
       );
     }
+    _schedulePolling();
     _changed();
   }
 
@@ -92,6 +107,7 @@ class NotificationSession extends ChangeNotifier
   void _connectionChanged() {
     final previous = _connection;
     _connection = dependencies.connection.status;
+    _schedulePolling();
     if (previous == ConnectionStatus.offline &&
         _connection == ConnectionStatus.available) {
       unawaited(refresh());
@@ -101,12 +117,14 @@ class NotificationSession extends ChangeNotifier
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    _schedulePolling();
     if (_foreground) unawaited(refresh());
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _timer?.cancel();
     ++_generation;
     dependencies.session.removeListener(_sessionChanged);
     dependencies.connection.removeListener(_connectionChanged);

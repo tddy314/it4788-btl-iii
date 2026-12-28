@@ -52,6 +52,28 @@ void main() {
   });
   tearDown(() => h.dependencies.dispose());
 
+  testWidgets('Badge polls after two seconds without opening the tab', (
+    tester,
+  ) async {
+    final session = NotificationSession(h.dependencies);
+    try {
+      await settleReads(tester);
+      expect(session.value, isTrue);
+      h.adapter.json('GET', 'notifications', notificationPage(0));
+      await tester.pump(const Duration(seconds: 2));
+      await settleReads(tester);
+      expect(session.value, isFalse);
+      session.didChangeAppLifecycleState(AppLifecycleState.paused);
+      h.adapter.json('GET', 'notifications', notificationPage(1));
+      await tester.pump(const Duration(seconds: 4));
+      expect(session.value, isFalse);
+      session.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await settleReads(tester);
+      expect(session.value, isTrue);
+    } finally {
+      session.dispose();
+    }
+  });
   final dot = find.byWidgetPredicate((w) => w is Badge && w.isLabelVisible);
   Widget app() => AuthApplication(
     dependencies: h.dependencies,
@@ -195,6 +217,8 @@ void main() {
       await tester.tap(find.byTooltip('Đánh dấu tất cả là đã đọc'));
       await settleReads(tester);
       expect(dot, findsWidgets);
+      // Polls after the successful read must reflect the updated server state.
+      h.adapter.json('GET', 'notifications', notificationPage(0));
       pending.complete(envelope(null));
       await settleReads(tester);
       expect(dot, findsNothing);
@@ -299,7 +323,7 @@ void main() {
   );
 
   testWidgets(
-    'Foreground and reconnect refresh without polling or duplicate in-flight requests',
+    'Foreground and reconnect refresh without overlapping requests, pause stops polling',
     (tester) async {
       final session = NotificationSession(h.dependencies);
       await settleReads(tester);
@@ -321,6 +345,7 @@ void main() {
       await settleReads(tester);
       expect(session.value, isTrue);
       expect(h.adapter.called('GET', 'notifications'), hasLength(4));
+      session.didChangeAppLifecycleState(AppLifecycleState.paused);
       await tester.pump(const Duration(minutes: 5));
       expect(h.adapter.called('GET', 'notifications'), hasLength(4));
       session.dispose();
