@@ -36,6 +36,29 @@ class MessageDeleteResult {
   }
 }
 
+class ChatReply {
+  const ChatReply(
+    this.id, {
+    this.sender = '',
+    this.preview = '',
+    this.unavailable = false,
+  });
+  final int id;
+  final String sender, preview;
+  final bool unavailable;
+  static ChatReply? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = int.tryParse('${raw['message_id']}');
+    if (id == null || id <= 0) return null;
+    if (raw['unavailable'] == true) return ChatReply(id, unavailable: true);
+    return ChatReply(
+      id,
+      sender: raw['sender_name']?.toString() ?? '',
+      preview: raw['content_preview']?.toString() ?? '',
+    );
+  }
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.messageId,
@@ -52,6 +75,7 @@ class ChatMessage {
     this.isRead = false,
     this.revoked = false,
     this.hidden = false,
+    this.reply,
   });
 
   final String messageId;
@@ -67,6 +91,7 @@ class ChatMessage {
   final MessageStatus status;
   final bool isRead;
   final bool revoked, hidden;
+  final ChatReply? reply;
 
   bool isMine(String currentUserId) => senderId == currentUserId;
 
@@ -76,7 +101,10 @@ class ChatMessage {
     bool? isRead,
     List<String>? mediaUrls,
     String? content,
+    ChatReply? reply,
   }) => ChatMessage(
+    hidden: hidden,
+    reply: reply ?? this.reply,
     messageId: messageId ?? this.messageId,
     clientMsgId: clientMsgId,
     conversationId: conversationId,
@@ -147,6 +175,7 @@ class ChatMessage {
       avatarUrl:
           json['avatar_url'] as String? ??
           json['sender']?['avatar_url'] as String?,
+      reply: revoked ? null : ChatReply.parse(json['reply_to_message']),
       content: revoked ? '' : json['content'] as String? ?? '',
       messageType: messageType,
       mediaUrls: revoked ? const [] : mediaList,
@@ -185,6 +214,9 @@ class ChatMessage {
     'status': status.name,
     'is_read': isRead,
     'revoked': revoked,
+    // Do not persist another message's content after its permissions change.
+    if (!revoked && reply != null)
+      'reply_to_message': {'message_id': reply!.id, 'unavailable': true},
   };
 }
 

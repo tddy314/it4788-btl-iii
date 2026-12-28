@@ -8,8 +8,17 @@ import android.content.Intent
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var postVideo: PostVideoExporter? = null
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        postVideo?.dispose()
+        postVideo = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        postVideo = PostVideoExporter(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sqb.device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

@@ -41,6 +41,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       return;
     }
     final dependencies = AppScope.of(context);
+    final generation = dependencies.session.generation;
     final account = dependencies.session.tokens?.userId;
     if (account == null) return;
     final action = remove ? 'Xóa thiết bị' : 'Đăng xuất thiết bị';
@@ -49,7 +50,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('$action?'),
-        content: Text(device.name),
+        content: Text(
+          remove && device.active == true
+              ? '${device.name}\nĐăng xuất thiết bị này trước khi xóa khỏi tài khoản.'
+              : device.name,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -62,7 +67,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         ],
       ),
     );
-    if (!mounted || dependencies.session.tokens?.userId != account) return;
+    if (!mounted || dependencies.session.generation != generation) return;
     if (confirmed != true) {
       setState(() => _working = false);
       return;
@@ -71,7 +76,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     AppFailure? failure;
     try {
       final latest = await _fetch();
-      if (!mounted || dependencies.session.tokens?.userId != account) return;
+      if (!mounted || dependencies.session.generation != generation) return;
       final matches = latest.where((entry) => entry.id == device.id);
       if (matches.length > 1) throw AppFailure.invalidData;
       final current = matches.firstOrNull;
@@ -82,16 +87,38 @@ class _DevicesScreenState extends State<DevicesScreen> {
             'Không thể thay đổi thiết bị này.',
           );
         }
-        if (remove || current.active == true) {
-          final path = 'devices/${Uri.encodeComponent(current.id)}';
+        final path = 'devices/${Uri.encodeComponent(current.id)}';
+        if (current.active == null) {
+          throw AppFailure.invalidData;
+        }
+        if (current.active == true) {
           await dependencies.api.request<void>(
-            remove ? path : '$path/logout',
-            method: remove ? 'DELETE' : 'POST',
+            '$path/logout',
+            method: 'POST',
             cancelToken: _cancel,
             decode: (_) {},
           );
-        } else if (current.active == null) {
-          throw AppFailure.invalidData;
+        }
+        if (remove) {
+          final after = current.active == true ? await _fetch() : latest;
+          if (!mounted || dependencies.session.generation != generation) return;
+          final remaining = after.where((d) => d.id == device.id);
+          if (remaining.isNotEmpty) {
+            if (remaining.length != 1 ||
+                remaining.single.current != false ||
+                remaining.single.active != false) {
+              throw const AppFailure(
+                FailureKind.rejected,
+                'Thiết bị chưa đăng xuất. Chưa xóa thiết bị.',
+              );
+            }
+            await dependencies.api.request<void>(
+              path,
+              method: 'DELETE',
+              cancelToken: _cancel,
+              decode: (_) {},
+            );
+          }
         }
       }
     } on AppFailure catch (error) {
@@ -99,7 +126,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     } catch (_) {
       failure = AppFailure.invalidData;
     }
-    if (!mounted || dependencies.session.tokens?.userId != account) return;
+    if (!mounted || dependencies.session.generation != generation) return;
 
     // Always reconcile against the list before allowing another action.
     final refreshed = _fetch();
@@ -112,15 +139,31 @@ class _DevicesScreenState extends State<DevicesScreen> {
       if (matching.isEmpty ||
           (!remove && matching.every((entry) => entry.active == false))) {
         failure = null;
+      } else {
+        failure ??= AppFailure(
+          FailureKind.rejected,
+          remove
+              ? 'Thiết bị vẫn còn trong danh sách. Hãy tải lại để kiểm tra.'
+              : 'Thiết bị vẫn đang hoạt động. Hãy tải lại để kiểm tra.',
+        );
       }
     } catch (_) {
+      failure ??= const AppFailure(
+        FailureKind.invalidData,
+        'Chưa xác nhận được kết quả. Hãy tải lại danh sách.',
+      );
       // The list displays its own reload error and disables device actions.
     }
-    if (!mounted || dependencies.session.tokens?.userId != account) return;
+    if (!mounted || dependencies.session.generation != generation) return;
     setState(() => _working = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(failure?.message ?? 'Thành công')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          failure?.message ??
+              (remove ? 'Đã xóa thiết bị' : 'Máy chủ đã xác nhận đăng xuất'),
+        ),
+      ),
+    );
   }
 
   @override

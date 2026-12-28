@@ -187,6 +187,27 @@ void main() {
     expect(adapter.requests.every((r) => r.method == 'GET'), isTrue);
     edit.dispose();
   });
+  test('Video alone is a valid SOCIAL_POST with upload metadata', () async {
+    const video = PostMedia(
+      url: 'https://example.org/short.mp4',
+      key: 'posts/short.mp4',
+      type: 'VIDEO',
+      duration: 6,
+      size: 123456,
+      width: 720,
+      height: 1280,
+    );
+    adapter.respond = (_) async => response(200, {
+      ...postJson(),
+      'media_urls': [video.toJson()],
+    });
+    final post = await posts.create('', [video], visibility: 'FRIENDS');
+    expect(post.media.single.isVideo, true);
+    final data = adapter.requests.single.data;
+    expect(data['media_urls'], [video.toJson()]);
+    expect(data['visibility'], 'FRIENDS');
+    expect(data['post_type'], 'SOCIAL_POST');
+  });
   test('Media count/type/size/duration boundary validation', () {
     const photo = PostMedia(url: 'https://example.com/a.jpg', type: 'IMAGE');
     const video = PostMedia(url: 'https://example.com/a.mp4', type: 'VIDEO');

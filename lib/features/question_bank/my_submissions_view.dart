@@ -114,15 +114,6 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
               color: const Color(0xff102334),
-              image: const DecorationImage(
-                image: AssetImage('assets/backgrounds/glass.png'),
-                fit: BoxFit.cover,
-                alignment: Alignment.centerRight,
-                colorFilter: ColorFilter.mode(
-                  Color(0x66081728),
-                  BlendMode.darken,
-                ),
-              ),
               border: Border.all(color: const Color(0x557ad6ff)),
             ),
             child: Wrap(

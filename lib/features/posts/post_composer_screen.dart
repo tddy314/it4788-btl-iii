@@ -76,7 +76,12 @@ class _PostComposerScreenState extends State<PostComposerScreen>
       if (original?.id != widget.original?.id) return;
       final lost = await _picker.retrieveLostData();
       if (!mounted) return;
-      if (lost.files != null) await _controller!.addFiles(lost.files!);
+      if (lost.files != null) {
+        await _controller!.addFiles(
+          lost.files!,
+          video: lost.type == RetrieveType.video,
+        );
+      }
       await _recovery!.finish(_controller!.userId, pending['nonce'] as String);
       if (lost.exception != null) {
         _notice(
@@ -124,11 +129,20 @@ class _PostComposerScreenState extends State<PostComposerScreen>
         final file = await _picker.pickImage(source: ImageSource.camera);
         files = file == null ? [] : [file];
       }
-      if (mounted) await _controller!.addFiles(files);
+      if (mounted) {
+        await _controller!.addFiles(files, video: kind == 'video');
+        if (kind == 'video' &&
+            files.isNotEmpty &&
+            _controller!.message != null) {
+          _notice(_controller!.message!);
+        }
+      }
       await _recovery!.finish(_controller!.userId, nonce);
     } on PlatformException {
       _notice(
-        'Không mở được ảnh/camera. Hãy kiểm tra quyền của ứng dụng trong Cài đặt điện thoại.',
+        kind == 'video'
+            ? 'Không mở được video. Kiểm tra quyền truy cập thư viện ảnh trong Cài đặt.'
+            : 'Không mở được ảnh/camera. Hãy kiểm tra quyền của ứng dụng trong Cài đặt điện thoại.',
       );
     } catch (_) {
       _notice(
@@ -214,6 +228,35 @@ class _PostComposerScreenState extends State<PostComposerScreen>
       child: Scaffold(
         resizeToAvoidBottomInset: !widget.inSheet,
         appBar: AppBar(
+          bottom: c.converting
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(52),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              c.progress == null
+                                  ? 'Đang chuẩn bị video…'
+                                  : 'Đang chuyển video · ${(c.progress! * 100).round()}%',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: c.mediaService.cancelConversion,
+                            child: const Text('Hủy'),
+                          ),
+                        ],
+                      ),
+                      LinearProgressIndicator(value: c.progress),
+                    ],
+                  ),
+                )
+              : null,
           leading: widget.inSheet
               ? IconButton(
                   tooltip: 'Đóng trình soạn bài',
@@ -279,6 +322,8 @@ class _PostComposerScreenState extends State<PostComposerScreen>
               ),
               TextField(
                 controller: _text,
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
                 enabled: !locked,
                 minLines: 5,
                 maxLines: 14,
@@ -365,14 +410,14 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                 ],
               ),
               const Text(
-                'Tối đa 4 ảnh tĩnh, mỗi ảnh tối đa 4 MB. Hoặc 1 video MP4 từ 1 đến 10 giây, tối đa 10 MB.',
+                'Tối đa 4 ảnh tĩnh, mỗi ảnh tối đa 4 MB. Hoặc 1 video MP4 từ 1 đến 10 giây, tối đa 10 MB. Video tương thích sẽ được chuyển sang MP4 nếu cần.',
               ),
               if (c.message != null && !c.message!.startsWith('Đã khôi phục'))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(c.message!),
                 ),
-              if (c.busy || _picking) ...[
+              if (!c.converting && (c.busy || _picking)) ...[
                 if (c.progress != null)
                   LinearProgressIndicator(value: c.progress),
                 const SizedBox(height: 8),

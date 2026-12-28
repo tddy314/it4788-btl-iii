@@ -11,6 +11,7 @@ class AppNetworkImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.semanticLabel,
     this.memCacheWidth,
+    this.fallback,
   });
   final String? url;
   final double? width;
@@ -18,12 +19,15 @@ class AppNetworkImage extends StatelessWidget {
   final BoxFit fit;
   final String? semanticLabel;
   final int? memCacheWidth;
+  final Widget? fallback;
   @override
   Widget build(BuildContext context) {
     final placeholder = SizedBox(
       width: width,
       height: height,
-      child: const Center(child: Icon(Icons.image_not_supported_outlined)),
+      child: Center(
+        child: fallback ?? const Icon(Icons.image_not_supported_outlined),
+      ),
     );
     if (url == null || url!.trim().isEmpty) return placeholder;
     return Semantics(

@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import AVFoundation
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -23,6 +24,42 @@ import UIKit
       }
       let device = UIDevice.current
       result(["model": device.model, "os": device.systemVersion])
+    }
+    let videos = FlutterMethodChannel(
+      name: "sqb.post_video",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    videos.setMethodCallHandler { call, result in
+      guard call.method == "exportMP4", let path = call.arguments as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+      let seconds = CMTimeGetSeconds(asset.duration)
+      guard seconds.isFinite, seconds >= 1, seconds <= 10 else {
+        result(FlutterError(code: "duration", message: nil, details: nil))
+        return
+      }
+      guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality),
+            export.supportedFileTypes.contains(.mp4) else {
+        result(FlutterError(code: "format", message: nil, details: nil))
+        return
+      }
+      let output = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
+      export.outputFileType = .mp4
+      export.outputURL = output
+      export.shouldOptimizeForNetworkUse = true
+      export.exportAsynchronously {
+        DispatchQueue.main.async {
+          if export.status == .completed {
+            result(output.path)
+          } else {
+            try? FileManager.default.removeItem(at: output)
+            result(FlutterError(code: "export", message: nil, details: nil))
+          }
+        }
+      }
     }
     let documents = FlutterMethodChannel(
       name: "sqb.lecturer_documents",

@@ -8,6 +8,7 @@ import '../../app/app_scope.dart';
 import '../../core/errors/app_failure.dart';
 import '../../core/widgets/app_states.dart';
 import '../question_bank/question_bank_tab.dart';
+import '../posts/posts_list_screen.dart';
 import '../question_bank/practice_catalog_view.dart';
 import '../relationships/social_scope.dart';
 import 'lecturer_repository.dart';
@@ -109,7 +110,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
       );
     }
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Column(
         children: [
           ListTile(
@@ -168,6 +169,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
               Tab(text: 'Câu hỏi theo môn'),
               Tab(text: 'Đề thi'),
               Tab(text: 'Lớp học'),
+              Tab(text: 'Video bài giảng'),
             ],
           ),
           Expanded(
@@ -178,6 +180,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
                 const PracticeCatalogView(),
                 ExamsScreen(repository: _repository!),
                 ClassesScreen(repository: _repository!),
+                const PostsListScreen(videos: true, embedded: true),
               ],
             ),
           ),

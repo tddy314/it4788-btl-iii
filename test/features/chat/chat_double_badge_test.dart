@@ -183,6 +183,18 @@ void main() {
       await settleReads(tester);
       expect(find.byType(ChatMessageBubble), findsOneWidget);
       expect(find.text('hi'), findsOneWidget);
+      await tester.drag(find.text('hi'), const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hủy trả lời'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(find.byTooltip('Hủy trả lời'));
+      await tester.pump();
+      await tester.drag(find.text('hi'), const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.drag(find.text('hi'), const Offset(0, -100));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(find.text('Chưa rõ kết quả gửi.'), findsNothing);
       expect(find.text('Tải lại'), findsNothing);
       final date = DateTime.parse(server['created_at'] as String).toLocal();

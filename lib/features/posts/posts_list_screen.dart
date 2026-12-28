@@ -14,11 +14,12 @@ class PostsListScreen extends StatefulWidget {
   const PostsListScreen({
     super.key,
     this.videos = false,
+    this.embedded = false,
     this.onChanged,
     this.onUnavailable,
     this.canConfirm,
   });
-  final bool videos;
+  final bool videos, embedded;
   final ValueChanged<Post>? onChanged;
   final ValueChanged<int>? onUnavailable;
   final bool Function(Post)? canConfirm;
@@ -26,7 +27,10 @@ class PostsListScreen extends StatefulWidget {
   State<PostsListScreen> createState() => _PostsListScreenState();
 }
 
-class _PostsListScreenState extends State<PostsListScreen> {
+class _PostsListScreenState extends State<PostsListScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => widget.embedded;
   PagedController<Post>? _controller;
   late PostsRepository _repo;
   @override
@@ -80,11 +84,14 @@ class _PostsListScreenState extends State<PostsListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final c = _controller;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.videos ? 'Video bài giảng' : 'Bài của tôi'),
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: Text(widget.videos ? 'Video bài giảng' : 'Bài của tôi'),
+            ),
       body: c == null
           ? const AppLoadingState()
           : RefreshIndicator.noSpinner(

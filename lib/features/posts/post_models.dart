@@ -135,7 +135,7 @@ class Post {
   final PostAuthor author;
   final List<PostMedia> media;
   final DateTime? createdAt, updatedAt;
-  bool get liked => reaction == 'LIKE';
+  bool get liked => const {'LIKE', 'LOVE', 'WOW'}.contains(reaction);
   // FRIENDS access is checked by the authenticated server endpoint. This
   // additional local guard never displays another user's ONLY_ME snapshot.
   bool visibleTo(String? userId) =>

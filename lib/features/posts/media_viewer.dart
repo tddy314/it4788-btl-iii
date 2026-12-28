@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../core/widgets/photo_viewer.dart';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -28,7 +30,17 @@ class _MediaViewerState extends State<MediaViewer> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('${_index + 1}/${widget.media.length}')),
+    appBar: AppBar(
+      automaticallyImplyLeading: widget.media[_index].isVideo,
+      actions: [
+        if (!widget.media[_index].isVideo)
+          const Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: PhotoCloseButton(),
+          ),
+      ],
+      title: Text('${_index + 1}/${widget.media.length}'),
+    ),
     body: PageView.builder(
       controller: _pages,
       itemCount: widget.media.length,
@@ -39,9 +51,7 @@ class _MediaViewerState extends State<MediaViewer> {
               thumbnail: widget.media[i].thumbnail,
               active: i == _index,
             )
-          : InteractiveViewer(
-              minScale: 1,
-              maxScale: 5,
+          : SwipePhoto(
               child: Center(
                 child: AppNetworkImage(
                   url: widget.media[i].url,

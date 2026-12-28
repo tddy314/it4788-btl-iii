@@ -290,6 +290,7 @@ class ChatRepository {
     required String conversationId,
     required String content,
     required String clientMsgId,
+    int? replyToMessageId,
     List<String> mediaUrls = const [],
   }) {
     final client = _stomp;
@@ -306,6 +307,7 @@ class ChatRepository {
           ? (content == '[GIF]' ? 'GIF' : 'IMAGE')
           : 'TEXT',
       'media_urls': mediaUrls,
+      'reply_to_message_id': ?replyToMessageId,
     });
   }
 

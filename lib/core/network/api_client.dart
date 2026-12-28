@@ -169,6 +169,9 @@ class ApiClient {
         cancelToken: cancelToken,
         onSendProgress: progress,
         options: Options(
+          sendTimeout: data is FormData && data.length > 4 * 1024 * 1024
+              ? const Duration(minutes: 2)
+              : null,
           method: method,
           headers: {
             if (session != null)

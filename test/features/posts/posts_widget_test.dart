@@ -1353,6 +1353,27 @@ void main() {
     },
   );
 
+  for (final (label, type) in [('Yêu thích', 'LOVE'), ('Wow', 'WOW')]) {
+    testWidgets('Long press sends $type once', (tester) async {
+      Post? saved;
+      adapter.respond = (r) async => r.method == 'GET'
+          ? response(200, postJson())
+          : response(200, {'my_reaction': type, 'total_count': 3});
+      await tester.pumpWidget(likeCard(changed: (p) => saved = p));
+      await tester.longPress(find.byTooltip('Thích'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(
+        adapter.requests
+            .where((r) => r.method == 'POST')
+            .single
+            .data['reaction_type'],
+        type,
+      );
+      expect(saved?.reaction, type);
+    });
+  }
   testWidgets(
     'Like is immediate during slow GET, blocks repeats and uses server count',
     (tester) async {

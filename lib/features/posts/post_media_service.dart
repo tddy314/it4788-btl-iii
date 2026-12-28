@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import 'package:video_player/video_player.dart';
 
 import 'dart:ui' as ui;
@@ -12,6 +14,7 @@ import '../../core/errors/app_failure.dart';
 import '../../core/media/media_upload_service.dart';
 import '../../core/network/api_client.dart';
 import 'post_models.dart';
+import 'android_video_export.dart';
 
 class DraftAttachment {
   DraftAttachment({
@@ -62,6 +65,21 @@ class DraftAttachment {
 class PostMediaService {
   PostMediaService(this.api);
   final ApiClient api;
+  final _android = AndroidVideoExport();
+  Future<void> cancelConversion() => _android.cancel();
+  Future<DraftAttachment> prepareVideo(
+    XFile source,
+    String userId,
+    void Function(double?) progress,
+  ) {
+    if (!Platform.isAndroid) return inspect(source, userId);
+    return _android.run(
+      source.path,
+      (path) => _inspectFile(XFile(path), userId, true),
+      progress,
+    );
+  }
+
   static const imageBytes = 4 * 1024 * 1024, videoBytes = 10 * 1024 * 1024;
   static void validateSizeDuration(
     int size, {
@@ -93,10 +111,49 @@ class PostMediaService {
     bool copy = true,
   }) async {
     final size = await source.length();
+    final lower = source.path.toLowerCase();
+    if (copy &&
+        Platform.isIOS &&
+        (lower.endsWith('.mov') ||
+            lower.endsWith('.m4v') ||
+            (lower.endsWith('.mp4') && size > videoBytes))) {
+      try {
+        final converted = await const MethodChannel('sqb.post_video')
+            .invokeMethod<String>('exportMP4', source.path);
+        if (converted == null || converted == source.path) {
+          throw AppFailure.invalidData;
+        }
+        try {
+          return await _inspectFile(XFile(converted), userId, true);
+        } finally {
+          try {
+            await File(converted).delete();
+          } on FileSystemException {
+            /* iOS also purges temporary files. */
+          }
+        }
+      } on PlatformException catch (e) {
+        throw AppFailure(
+          FailureKind.rejected,
+          e.code == 'duration'
+              ? 'Video phải dài từ 1 đến 10 giây.'
+              : 'Không chuyển được video này sang MP4. Hãy chọn video khác.',
+        );
+      }
+    }
+    return _inspectFile(source, userId, copy);
+  }
+
+  Future<DraftAttachment> _inspectFile(
+    XFile source,
+    String userId,
+    bool copy,
+  ) async {
+    final size = await source.length();
     if (size <= 0 || size > videoBytes) {
       throw const AppFailure(
         FailureKind.rejected,
-        'Tệp rỗng hoặc vượt quá dung lượng cho phép.',
+        'Tệp rỗng hoặc vượt 10 MB. Hãy chọn video ngắn hơn hoặc giảm dung lượng.',
       );
     }
     final bytes = await source.readAsBytes();
@@ -117,7 +174,26 @@ class PostMediaService {
         String.fromCharCodes(bytes.sublist(4, 8)) == 'ftyp';
     int width, height;
     int? duration;
-    if (video && source.path.toLowerCase().endsWith('.mp4')) {
+    final brand = video ? String.fromCharCodes(bytes.sublist(8, 12)) : '';
+    final disguised = RegExp(
+      r'\.(jpe?g|png|webp|gif)$',
+      caseSensitive: false,
+    ).hasMatch(source.path);
+    if (video &&
+        !disguised &&
+        const {
+          'isom',
+          'iso2',
+          'iso4',
+          'iso5',
+          'iso6',
+          'mp41',
+          'mp42',
+          'avc1',
+          'M4V ',
+          'MSNV',
+          'dash',
+        }.contains(brand)) {
       final player = VideoPlayerController.file(File(source.path));
       try {
         await player.initialize().timeout(const Duration(seconds: 12));

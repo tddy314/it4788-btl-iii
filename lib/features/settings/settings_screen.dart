@@ -127,12 +127,34 @@ class SettingsScreen extends StatelessWidget {
                   enabled: !auth.busy,
                   onTap: () => _logout(context),
                 ),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                if (!kIsWeb &&
+                    const [
+                      TargetPlatform.android,
+                      TargetPlatform.iOS,
+                    ].contains(defaultTargetPlatform))
                   ListTile(
                     leading: const Icon(Icons.power_settings_new),
                     title: const Text('Đóng ứng dụng'),
                     enabled: !auth.busy,
                     onTap: () async {
+                      if (defaultTargetPlatform == TargetPlatform.iOS) {
+                        await showDialog<void>(
+                          context: context,
+                          builder: (dialog) => AlertDialog(
+                            title: const Text('Đóng ứng dụng trên iPhone'),
+                            content: const Text(
+                              'Vuốt từ cạnh dưới màn hình lên và dừng ở giữa. Nếu máy có nút Home, nhấn nút Home hai lần. Sau đó vuốt thẻ SQB lên để đóng ứng dụng.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialog),
+                                child: const Text('Đã hiểu'),
+                              ),
+                            ],
+                          ),
+                        );
+                        return;
+                      }
                       try {
                         await const MethodChannel('sqb.device')
                             .invokeMethod<void>('close');

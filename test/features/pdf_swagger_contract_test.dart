@@ -142,6 +142,13 @@ void main() {
       'message_type': 'TEXT',
       'media_urls': [],
     });
+    repo.sendStompMessage(
+      conversationId: '10',
+      content: 'Reply',
+      clientMsgId: 'local',
+      replyToMessageId: 42,
+    );
+    expect(socket.body?['reply_to_message_id'], 42);
     for (final id in ['abc', '-1', '0', '7']) {
       await expectLater(
         repo.createDirectConversation(id),

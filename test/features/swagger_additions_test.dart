@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:it4788_btl/features/auth/device_session_check.dart';
+import 'package:it4788_btl/features/auth/device_identity.dart';
+import 'package:it4788_btl/core/storage/session_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it4788_btl/app/app_scope.dart';
 import 'package:it4788_btl/core/errors/app_failure.dart';
@@ -100,6 +103,109 @@ void main() {
     },
   );
 
+  test('Only verified device removals or explicit inactive records invalidate a session', () {
+    bool? check(List rows, {bool known = true}) => DeviceSessionCheck.evaluate(
+      {'devices': rows},
+      'a',
+      previouslySeen: known,
+    );
+    expect(check([], known: false), isNull);
+    expect(check([]), false);
+    expect(
+      check([
+        {'device_id': 'a', 'is_active': true},
+      ]),
+      true,
+    );
+    expect(
+      check([
+        {'device_id': 'a', 'is_active': false},
+      ]),
+      false,
+    );
+    expect(check([{}]), isNull);
+  });
+  for (final stale in [true, false]) {
+    testWidgets('Remove active device checks logout first, stale=$stale', (
+      tester,
+    ) async {
+      var active = true, removed = false;
+      harness.adapter.on(
+        'GET',
+        'devices',
+        (_) async => envelope({
+          'devices': [
+            if (!removed)
+              {
+                'device_id': 'other',
+                'is_current_device': false,
+                'is_active': active,
+              },
+          ],
+        }),
+      );
+      harness.adapter.on('POST', 'devices/other/logout', (_) async {
+        active = stale;
+        return envelope(null);
+      });
+      harness.adapter.on('DELETE', 'devices/other', (_) async {
+        expect(active, false);
+        removed = true;
+        return envelope(null);
+      });
+      await tester.pumpWidget(app(const DevicesScreen()));
+      await settleReads(tester);
+      await tester.tap(find.byTooltip('Thao tác thiết bị'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xóa thiết bị'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Xóa thiết bị'));
+      await settleReads(tester);
+      expect(
+        harness.adapter.called('POST', 'devices/other/logout'),
+        hasLength(1),
+      );
+      expect(
+        harness.adapter.called('DELETE', 'devices/other'),
+        hasLength(stale ? 0 : 1),
+      );
+      expect(removed, !stale);
+    });
+  }
+  for (final deleted in [true, false]) {
+    test(
+      'Native session clears after server ${deleted ? 'deletion' : 'logout'}',
+      () async {
+        await harness.session.save(
+          const SessionTokens(
+            userId: '7',
+            accessToken: 'test',
+            refreshToken: 'test',
+            nativeAuth: true,
+          ),
+        );
+        final identity = DeviceIdentity(harness.draftStore);
+        final id = await identity.getId();
+        final monitor = DeviceSessionCheck(harness.api, identity);
+        addTearDown(monitor.dispose);
+        var active = true;
+        harness.adapter.on(
+          'GET',
+          'devices',
+          (_) async => envelope({
+            'devices': [
+              if (active || !deleted) {'device_id': id, 'is_active': active},
+            ],
+          }),
+        );
+        await monitor.check();
+        expect(harness.session.hasSession, true);
+        active = false;
+        await monitor.check();
+        expect(harness.session.hasSession, false);
+      },
+    );
+  }
   testWidgets(
     'Device logout reconciles a timeout without replaying the write',
     (tester) async {

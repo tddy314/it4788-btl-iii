@@ -364,6 +364,10 @@ class ChatDetailController extends ChangeNotifier {
   }
 
   void _mergeMessage(ChatMessage message) {
+    final quote = message.reply;
+    if (quote != null && _removed.contains(quote.id.toString())) {
+      message = message.copyWith(reply: ChatReply(quote.id, unavailable: true));
+    }
     if (message.revoked && message.messageId.isNotEmpty) {
       if (!message.hidden && !_removed.contains(message.messageId)) {
         _recall(message);
@@ -508,6 +512,7 @@ class ChatDetailController extends ChangeNotifier {
             e.kind == FailureKind.notFound ||
             e.kind == FailureKind.unauthorized;
         if (_accessDenied) {
+          _replyTarget = null;
           repository.stomp?.disconnect();
           try {
             await repository.clearCachedMessages(userId, conversationId);
@@ -582,7 +587,7 @@ class ChatDetailController extends ChangeNotifier {
   }
 
   void onTextChanged(String text) {
-    if (!_active || !_ready) return;
+    if (!_active || !_ready || text == _draftText) return;
     _draftText = text;
     unawaited(_saveDraft());
     _typingDebounce?.cancel();
@@ -648,6 +653,29 @@ class ChatDetailController extends ChangeNotifier {
 
   String _id() =>
       '${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}';
+  ChatMessage? _replyTarget;
+  ChatMessage? get replyTarget => _replyTarget;
+  void selectReply(ChatMessage? target) {
+    if (target != null &&
+        (!canCompose ||
+            target.revoked ||
+            target.hidden ||
+            target.conversationId != conversationId ||
+            (int.tryParse(target.messageId) ?? 0) <= 0 ||
+            _removed.contains(target.messageId) ||
+            !_messages.any((m) => m.messageId == target.messageId))) {
+      return;
+    }
+    _replyTarget = target;
+    _notify();
+  }
+
+  ChatReply? _takeReply() {
+    final target = _replyTarget;
+    _replyTarget = null;
+    return target == null ? null : ChatReply(int.parse(target.messageId));
+  }
+
   bool _canSend() {
     if (!_active || !_ready || _accessDenied) return false;
     if (_sending.length >= 10) {
@@ -666,6 +694,7 @@ class ChatDetailController extends ChangeNotifier {
       conversationId: conversationId,
       senderId: userId,
       senderName: currentUserName,
+      reply: _takeReply(),
       content: ChatEmoteConverter.convertEmotes(text.trim()),
       createdAt: DateTime.now(),
       status: MessageStatus.sending,
@@ -720,6 +749,7 @@ class ChatDetailController extends ChangeNotifier {
       conversationId: conversationId,
       senderId: userId,
       senderName: currentUserName,
+      reply: _takeReply(),
       content: text,
       messageType: text == '[GIF]' ? MessageType.gif : MessageType.image,
       mediaUrls: [path],
@@ -774,6 +804,7 @@ class ChatDetailController extends ChangeNotifier {
         content: message.content,
         clientMsgId: message.clientMsgId,
         mediaUrls: message.mediaUrls,
+        replyToMessageId: message.reply?.id,
       );
       _scheduleSentHistory();
       // A synchronous test/broadcast may already have confirmed this message.
@@ -822,6 +853,15 @@ class ChatDetailController extends ChangeNotifier {
 
   void _recordRemoved(String id) {
     _removed.add(id);
+    if (_replyTarget?.messageId == id) _replyTarget = null;
+    for (var i = 0; i < _messages.length; i++) {
+      final quote = _messages[i].reply;
+      if (quote != null && quote.id.toString() == id) {
+        _messages[i] = _messages[i].copyWith(
+          reply: ChatReply(quote.id, unavailable: true),
+        );
+      }
+    }
     final recalled = _revocations[id];
     final previous = visibleMessages
         .where((m) => m.messageId.isNotEmpty && m.messageId != id && !m.hidden)

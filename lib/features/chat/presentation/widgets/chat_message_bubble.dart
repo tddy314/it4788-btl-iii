@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../../../../core/widgets/photo_viewer.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_network_image.dart';
@@ -52,39 +54,27 @@ class ChatMessageBubble extends StatelessWidget {
                 final url = urls[index];
                 final isLocal =
                     !url.startsWith('https://') && !url.startsWith('http://');
-                return Center(
-                  child: InteractiveViewer(
-                    minScale: 1,
-                    maxScale: 4.0,
-                    child: isLocal
-                        ? Image.file(
-                            File(url),
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => Icon(
-                              Icons.broken_image,
-                              size: 64,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                          )
-                        : AppNetworkImage(url: url, fit: BoxFit.contain),
-                  ),
+                return SwipePhoto(
+                  child: isLocal
+                      ? Image.file(
+                          File(url),
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.broken_image,
+                            size: 64,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        )
+                      : AppNetworkImage(url: url, fit: BoxFit.contain),
                 );
               },
             ),
-            Positioned(
-              top: 40,
-              right: 20,
-              child: IconButton(
-                tooltip: 'Đóng ảnh',
-                icon: Icon(
-                  Icons.close,
-                  color: Theme.of(context).colorScheme.onSurface,
-                  size: 28,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
+            const Positioned(
+              top: 8,
+              right: 12,
+              child: SafeArea(child: PhotoCloseButton()),
             ),
           ],
         ),
@@ -95,36 +85,6 @@ class ChatMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMine = message.isMine(currentUserId);
-    if (message.revoked) {
-      return Align(
-        alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!isMine) ...[
-                AppAvatar(
-                  imageUrl: message.avatarUrl,
-                  name: message.senderName,
-                  size: 28,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Flexible(
-                child: Text(
-                  isMine
-                      ? 'Bạn đã xóa một tin nhắn'
-                      : 'Tin nhắn đã được thu hồi.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              if (showTime) Text(' ${_formatTime(message.createdAt)}'),
-            ],
-          ),
-        ),
-      );
-    }
     final theme = Theme.of(context);
 
     return Padding(
@@ -136,7 +96,7 @@ class ChatMessageBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isMine) ...[
-            if (showAvatar)
+            if (showAvatar || message.revoked)
               AppAvatar(
                 imageUrl: message.avatarUrl,
                 name: message.senderName,
@@ -157,8 +117,50 @@ class ChatMessageBubble extends StatelessWidget {
                     ? CrossAxisAlignment.end
                     : CrossAxisAlignment.start,
                 children: [
+                  if (message.reply case final quote?)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!quote.unavailable && quote.sender.isNotEmpty)
+                            Text(
+                              quote.sender,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          Text(
+                            quote.unavailable
+                                ? 'Tin nhắn không còn hiển thị'
+                                : quote.preview.isEmpty
+                                ? 'Tin nhắn đính kèm'
+                                : quote.preview,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
                   Container(
-                    padding: message.messageType != MessageType.text
+                    padding:
+                        !message.revoked &&
+                            message.messageType != MessageType.text
                         ? const EdgeInsets.all(4)
                         : const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -195,10 +197,16 @@ class ChatMessageBubble extends StatelessWidget {
                         ),
                       ),
                     ),
-                    child: message.messageType != MessageType.text
+                    child:
+                        !message.revoked &&
+                            message.messageType != MessageType.text
                         ? _buildImageContent(context)
                         : Text(
-                            message.content,
+                            message.revoked
+                                ? (isMine
+                                      ? 'Bạn đã xóa một tin nhắn'
+                                      : 'Tin nhắn đã được thu hồi.')
+                                : message.content,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: isMine
                                   ? theme.colorScheme.surface

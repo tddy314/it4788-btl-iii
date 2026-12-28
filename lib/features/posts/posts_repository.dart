@@ -105,13 +105,21 @@ class PostsRepository {
       if (identifier(object(v)['post_id']) != id) throw AppFailure.invalidData;
     },
   );
-  Future<Reaction> like(int id, {CancelToken? cancel}) => api.request(
-    'react',
-    method: 'POST',
-    data: {'target_type': 'POST', 'target_id': id, 'reaction_type': 'LIKE'},
-    cancelToken: cancel,
-    decode: Reaction.fromJson,
-  );
+  Future<Reaction> like(int id, {CancelToken? cancel}) =>
+      react(id, 'LIKE', cancel: cancel);
+  Future<Reaction> react(int id, String type, {CancelToken? cancel}) {
+    if (!const {'LIKE', 'LOVE', 'WOW'}.contains(type)) {
+      throw AppFailure.invalidData;
+    }
+    return api.request(
+      'react',
+      method: 'POST',
+      data: {'target_type': 'POST', 'target_id': id, 'reaction_type': type},
+      cancelToken: cancel,
+      decode: Reaction.fromJson,
+    );
+  }
+
   Future<CursorPage<PostComment>> comments(
     int id, {
     int? after,

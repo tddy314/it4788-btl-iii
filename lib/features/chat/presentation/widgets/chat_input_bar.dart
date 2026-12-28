@@ -12,6 +12,7 @@ class ChatInputBar extends StatefulWidget {
     required this.onPickImage,
     this.onPickGif,
     this.enabled = true,
+    this.focusNode,
   });
 
   final VoidCallback? onPickGif;
@@ -19,6 +20,7 @@ class ChatInputBar extends StatefulWidget {
   final ValueChanged<String> onTextChanged;
   final Future<bool> Function(String) onSendText;
   final bool enabled;
+  final FocusNode? focusNode;
   final VoidCallback onPickImage;
 
   @override
@@ -172,6 +174,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                         return KeyEventResult.ignored;
                       },
                       child: TextField(
+                        focusNode: widget.focusNode,
                         controller: _controller,
                         maxLines: 4,
                         minLines: 1,

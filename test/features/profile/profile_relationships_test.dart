@@ -960,7 +960,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(MediaViewer), findsOneWidget);
       expect(find.byType(InteractiveViewer), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Đóng ảnh'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.bySemanticsLabel(RegExp('Xem ảnh bìa')));

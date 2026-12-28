@@ -12,8 +12,9 @@ class DeviceIdentity {
     throw error;
   });
 
+  static const key = 'sqb.auth.installation.v1';
+  Future<String?> existingId() => _storage.read(key);
   Future<String> _load() async {
-    const key = 'sqb.auth.installation.v1';
     final saved = await _storage.read(key);
     if (saved != null && saved.isNotEmpty) return saved;
     final random = Random.secure();

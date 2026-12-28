@@ -76,6 +76,31 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'Bank video tab opens the real paginated lecture list and preserves it',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final h = await pumpApp(
+        tester,
+        setup: (h) =>
+            h.adapter.json('GET', 'video-posts', page([], key: 'items')),
+      );
+      await tester.tap(find.text('Video bài giảng'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có video bài giảng'), findsOneWidget);
+      expect(find.text('Video bài giảng'), findsOneWidget);
+      await tester.tap(find.text('Đề xuất của tôi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Video bài giảng'));
+      await tester.pumpAndSettle();
+      expect(h.adapter.called('GET', 'video-posts'), hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('My submissions: list, status filter and partial result detail', (
     tester,
   ) async {

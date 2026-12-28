@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/photo_viewer.dart';
+
 import '../../core/errors/app_failure.dart';
 import '../../core/widgets/app_network_image.dart';
 import '../../core/widgets/app_states.dart';
@@ -266,13 +268,24 @@ class QbImageGrid extends StatelessWidget {
             GestureDetector(
               onTap: () => showDialog<void>(
                 context: context,
-                builder: (context) => Dialog(
-                  child: InteractiveViewer(
-                    child: AppNetworkImage(
-                      url: urls[i],
-                      fit: BoxFit.contain,
-                      semanticLabel: 'Ảnh minh họa ${i + 1}',
-                    ),
+                builder: (context) => Dialog.fullscreen(
+                  backgroundColor: Colors.black,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      SwipePhoto(
+                        child: AppNetworkImage(
+                          url: urls[i],
+                          fit: BoxFit.contain,
+                          semanticLabel: 'Ảnh minh họa ${i + 1}',
+                        ),
+                      ),
+                      const Positioned(
+                        top: 8,
+                        right: 12,
+                        child: SafeArea(child: PhotoCloseButton()),
+                      ),
+                    ],
                   ),
                 ),
               ),

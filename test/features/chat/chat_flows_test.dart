@@ -71,6 +71,7 @@ class TestChatRepository extends Fake implements ChatRepository {
   List<ChatMessage> serverMessages = [];
   List<String>? sentMedia;
   String? sentContent;
+  int? sentReply;
   int sends = 0, uploads = 0, clears = 0, fetches = 0;
   final readIds = <String>[];
   @override
@@ -124,10 +125,12 @@ class TestChatRepository extends Fake implements ChatRepository {
     required String conversationId,
     required String content,
     required String clientMsgId,
+    int? replyToMessageId,
     List<String> mediaUrls = const [],
   }) {
     sentMedia = mediaUrls;
     sentContent = content;
+    sentReply = replyToMessageId;
     sends++;
   }
 
@@ -177,6 +180,37 @@ Map<String, dynamic> message(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Reply is consumed once and revoked quotes are redacted', () async {
+    final r = TestChatRepository();
+    final c = controller(r);
+    addTearDown(c.dispose);
+    await c.initialize();
+    r.stomp.emit(message(11));
+    c.selectReply(c.messages.single);
+    await c.sendTextMessage('Trả lời');
+    expect(r.sentReply, 11);
+    expect(c.replyTarget, isNull);
+    await c.sendTextMessage('Tin khác');
+    expect(r.sentReply, isNull);
+    r.stomp.emit({
+      ...message(13),
+      'reply_to_message': {
+        'message_id': 11,
+        'content_preview': 'Gốc',
+        'sender_name': 'Anh',
+      },
+    });
+    ChatMessage quoted() => c.messages.firstWhere((m) => m.messageId == '13');
+    expect(quoted().reply?.preview, 'Gốc');
+    expect(quoted().toJson().toString(), isNot(contains('Gốc')));
+    r.stomp.emit({
+      'type': 'MESSAGE_REVOKED',
+      'message_id': 11,
+      'conversation_id': 1,
+    });
+    expect(quoted().reply?.unavailable, true);
+    expect(quoted().reply?.preview, isEmpty);
+  });
   const gifUrl = 'https://media.giphy.com/media/example/giphy.gif';
   test(
     'GIPHY selection sends the validated URL as GIF without file upload',

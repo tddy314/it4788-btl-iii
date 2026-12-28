@@ -44,6 +44,7 @@ class ComposerController extends ChangeNotifier {
   DateTime? attemptedAt;
   String? message;
   double? progress;
+  bool converting = false;
   bool _disposed = false, _invalid = false, _completed = false;
   Future<void> _writes = Future.value();
   final CancelToken cancel = CancelToken();
@@ -52,6 +53,7 @@ class ComposerController extends ChangeNotifier {
   void _sessionChanged() {
     if (session.tokens?.userId != userId) {
       _invalid = true;
+      unawaited(mediaService.cancelConversion());
       cancel.cancel();
     }
   }
@@ -135,7 +137,7 @@ class ComposerController extends ChangeNotifier {
     emit();
   }
 
-  Future<void> addFiles(List<XFile> files) async {
+  Future<void> addFiles(List<XFile> files, {bool video = false}) async {
     if (busy || uncertain || !active) return;
     busy = true;
     message = null;
@@ -149,7 +151,19 @@ class ComposerController extends ChangeNotifier {
             'Chỉ chọn tối đa 4 ảnh.',
           );
         }
-        final picked = await mediaService.inspect(file, userId);
+        if (video && (attachments.isNotEmpty || retained.isNotEmpty)) {
+          throw const AppFailure(
+            FailureKind.rejected,
+            'Hãy gỡ tệp đã chọn trước khi thêm video.',
+          );
+        }
+        final picked = video
+            ? await mediaService.prepareVideo(file, userId, (value) {
+                converting = true;
+                progress = value;
+                emit();
+              })
+            : await mediaService.inspect(file, userId);
         if (!active) {
           await mediaService.removeLocal(picked, userId);
           break;
@@ -176,6 +190,8 @@ class ComposerController extends ChangeNotifier {
           'Không đọc được tệp. Hãy kiểm tra quyền truy cập hoặc chọn tệp khác.';
     } finally {
       busy = false;
+      converting = false;
+      progress = null;
       emit();
     }
   }
@@ -395,6 +411,7 @@ class ComposerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(mediaService.cancelConversion());
     cancel.cancel();
     session.removeListener(_sessionChanged);
     super.dispose();

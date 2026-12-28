@@ -121,6 +121,11 @@ class _BadgesScreenState extends State<BadgesScreen> {
                                 )
                               : AppNetworkImage(
                                   url: badge.iconUrl,
+                                  fallback: Icon(
+                                    Icons.workspace_premium_rounded,
+                                    color: accent,
+                                    size: 32,
+                                  ),
                                   width: 36,
                                   height: 36,
                                   fit: BoxFit.contain,
@@ -183,6 +188,11 @@ class _BadgesScreenState extends State<BadgesScreen> {
                             )
                           : AppNetworkImage(
                               url: badge.iconUrl,
+                              fallback: const Icon(
+                                Icons.workspace_premium_rounded,
+                                color: Color(0xFFE5AB39),
+                                size: 32,
+                              ),
                               width: 36,
                               height: 36,
                               fit: BoxFit.contain,

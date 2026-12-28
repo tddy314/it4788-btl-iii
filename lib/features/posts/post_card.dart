@@ -163,7 +163,42 @@ class _PostCardState extends State<PostCard> {
     super.dispose();
   }
 
-  Future<void> _like() async {
+  Future<void> _chooseReaction() async {
+    final id = _post.id;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (type, label, icon, color) in const [
+              ('LIKE', 'Thích', Icons.thumb_up_alt_rounded, Colors.blue),
+              ('LOVE', 'Yêu thích', Icons.favorite_rounded, Colors.red),
+              (
+                'WOW',
+                'Wow',
+                Icons.sentiment_very_satisfied_rounded,
+                Colors.orange,
+              ),
+            ])
+              ListTile(
+                leading: Icon(icon, color: color),
+                title: Text(label),
+                trailing: _post.reaction == type
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(ctx, type),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && _post.id == id && choice != null) {
+      await _like(choice);
+    }
+  }
+
+  Future<void> _like([String? choice]) async {
     if (_busy) return;
     if (widget.repository.api.connection.status == ConnectionStatus.offline) {
       ScaffoldMessenger.of(context)
@@ -178,7 +213,10 @@ class _PostCardState extends State<PostCard> {
         mounted &&
         epoch == _likeEpoch &&
         widget.repository.api.session.tokens?.userId == userId;
-    final desiredLike = !_post.liked;
+    final original = _post.reaction;
+    final type = choice ?? (_post.liked ? original! : 'LIKE');
+    final desired = original == type ? null : type;
+    final desiredLike = desired != null;
     final checking = _reconcile;
     var writeStarted = false;
     setState(() {
@@ -198,14 +236,18 @@ class _PostCardState extends State<PostCard> {
       }
       // An old cached card may predate a successful write with a lost response.
       // Read before toggling, so another attempt cannot undo that write.
-      if (fresh.liked == desiredLike) {
+      if (fresh.reaction == desired || fresh.reaction != original) {
         setState(() => _post = fresh);
         widget.onChanged(fresh);
         return;
       }
       setState(() => _post = fresh);
       writeStarted = true;
-      final reaction = await widget.repository.like(postId, cancel: _cancel);
+      final reaction = await widget.repository.react(
+        postId,
+        type,
+        cancel: _cancel,
+      );
       if (!current()) return;
       setState(() => _post = fresh.withReaction(reaction));
       widget.onChanged(_post);
@@ -299,6 +341,11 @@ class _PostCardState extends State<PostCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bodyStyle = theme.textTheme.bodyLarge?.copyWith(height: 1.36);
+    final tint = switch (_post.reaction) {
+      'WOW' => Colors.orange,
+      'LIKE' => Colors.blue,
+      _ => _likedColor,
+    };
     final liked = _pendingLike ?? _post.liked;
     final total =
         (_post.reactCount +
@@ -555,24 +602,36 @@ class _PostCardState extends State<PostCard> {
                           message: _reconcile
                               ? 'Kiểm tra lượt thích'
                               : liked
-                              ? 'Đã thích'
+                              ? switch (_post.reaction) {
+                                  'LOVE' => 'Đã yêu thích',
+                                  'WOW' => 'Đã thả Wow',
+                                  _ => 'Đã thích',
+                                }
                               : 'Thích',
                           child: TextButton.icon(
-                            onPressed: _busy ? null : _like,
+                            onPressed: _busy ? null : () => _like(),
+                            onLongPress: _busy || _reconcile
+                                ? null
+                                : _chooseReaction,
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
                               minimumSize: const Size(48, 44),
                               foregroundColor: liked
-                                  ? _likedColor
+                                  ? tint
                                   : theme.colorScheme.onSurface,
                               disabledForegroundColor: liked
-                                  ? _likedColor
+                                  ? tint
                                   : theme.colorScheme.onSurface,
                             ),
                             icon: Icon(
-                              liked
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
+                              !liked
+                                  ? Icons.favorite_border_rounded
+                                  : switch (_post.reaction) {
+                                      'WOW' =>
+                                        Icons.sentiment_very_satisfied_rounded,
+                                      'LOVE' => Icons.favorite_rounded,
+                                      _ => Icons.thumb_up_alt_rounded,
+                                    },
                               size: 21,
                             ),
                             label: Text(

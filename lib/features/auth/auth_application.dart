@@ -25,6 +25,7 @@ import '../settings/settings_screen.dart';
 import 'auth_controller.dart';
 import 'auth_repository.dart';
 import 'device_identity.dart';
+import 'device_session_check.dart';
 import 'login_screen.dart';
 
 /// Điểm nối feature qua API công khai của khung app; không sửa core/router/theme.
@@ -48,6 +49,7 @@ class AuthApplication extends StatefulWidget {
 class _AuthApplicationState extends State<AuthApplication> {
   late final AuthRepository _repository;
   late final AuthController _auth;
+  late final DeviceSessionCheck _devices;
   late final SocialChanges _social;
   late final PushCoordinator _push;
   late final NotificationSession _notifications;
@@ -74,6 +76,8 @@ class _AuthApplicationState extends State<AuthApplication> {
       beforeLogout: _push.beforeLogout,
     );
     widget.dependencies.api.refreshTokens = _auth.refresh;
+    _devices = DeviceSessionCheck(widget.dependencies.api, _repository.device)
+      ..start();
     _social = SocialChanges(widget.dependencies.session);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_push.start());
@@ -82,6 +86,7 @@ class _AuthApplicationState extends State<AuthApplication> {
 
   @override
   void dispose() {
+    _devices.dispose();
     widget.dependencies.api.refreshTokens = null;
     _push.dispose();
     _notifications.dispose();

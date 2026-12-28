@@ -59,6 +59,39 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
   ChatRepository? _repository;
   bool _invalidArguments = false;
   final _scrollController = ScrollController();
+  final _inputFocus = FocusNode();
+  double _replyDrag = 0;
+  Offset? _swipeStart;
+  bool _atLatest = false;
+  void _finishSwipe(PointerUpEvent event) {
+    final start = _swipeStart;
+    _swipeStart = null;
+    if (start == null) return;
+    final dy = event.position.dy - start.dy;
+    if (dy.abs() < 48 ||
+        dy.abs() < 1.5 * (event.position.dx - start.dx).abs()) {
+      return;
+    }
+    if (dy > 0 || _atLatest) {
+      _keyboard(dy.sign);
+    }
+  }
+
+  void _reply(ChatMessage message) {
+    if (_isBlocked || _controller?.canCompose != true) return;
+    _controller!.selectReply(message);
+    _inputFocus.requestFocus();
+  }
+
+  void _keyboard(double velocity) {
+    if (velocity > 0) {
+      _inputFocus.unfocus();
+    }
+    if (velocity < 0 && !_isBlocked && _controller?.canCompose == true) {
+      _inputFocus.requestFocus();
+    }
+  }
+
   bool _initialized = false;
 
   late String _convId;
@@ -236,6 +269,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _blockTimer?.cancel();
+    _inputFocus.dispose();
     _scrollController.dispose();
     _controller?.dispose();
     _socialRepo?.dispose();
@@ -485,7 +519,20 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 ),
               if (controller.isDeleting) const AppLoadingLine(),
               // Khu vực danh sách tin nhắn
-              Expanded(child: _buildMessagesArea(context, controller)),
+              Expanded(
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (event) {
+                    _swipeStart = event.position;
+                    _atLatest =
+                        !_scrollController.hasClients ||
+                        _scrollController.offset <= 1;
+                  },
+                  onPointerCancel: (_) => _swipeStart = null,
+                  onPointerUp: _finishSwipe,
+                  child: _buildMessagesArea(context, controller),
+                ),
+              ),
 
               // Chỉ báo Typing ở góc dưới nếu đối phương đang soạn
               if (controller.isPartnerTyping)
@@ -553,19 +600,52 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                     ],
                   ),
                 )
-              else
-                ChatInputBar(
-                  enabled: !_checking && controller.canCompose,
-                  initialText: controller.draftText,
-                  onTextChanged: controller.onTextChanged,
-                  onSendText: (text) async {
-                    final accepted = await controller.sendTextMessage(text);
-                    if (accepted) _showLatestMessages();
-                    return accepted;
+              else ...[
+                if (controller.replyTarget case final target?)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.reply),
+                    title: Text(
+                      target.isMine(controller.userId)
+                          ? 'Trả lời chính mình'
+                          : 'Trả lời ${target.senderName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      target.content.isNotEmpty ? target.content : 'Hình ảnh',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Hủy trả lời',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => controller.selectReply(null),
+                    ),
+                  ),
+                Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (event) {
+                    _atLatest = true;
+                    _swipeStart = event.position;
                   },
-                  onPickGif: _pickGif,
-                  onPickImage: _pickAndSendImage,
+                  onPointerCancel: (_) => _swipeStart = null,
+                  onPointerUp: _finishSwipe,
+                  child: ChatInputBar(
+                    focusNode: _inputFocus,
+                    enabled: !_checking && controller.canCompose,
+                    initialText: controller.draftText,
+                    onTextChanged: controller.onTextChanged,
+                    onSendText: (text) async {
+                      final accepted = await controller.sendTextMessage(text);
+                      if (accepted) _showLatestMessages();
+                      return accepted;
+                    },
+                    onPickGif: _pickGif,
+                    onPickImage: _pickAndSendImage,
+                  ),
                 ),
+              ],
             ],
           ),
         );
@@ -604,7 +684,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     return ListView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.only(top: 12, bottom: 12),
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
       reverse: true,
       itemCount: messages.length + (controller.hasNext ? 1 : 0),
       itemBuilder: (context, index) {
@@ -683,6 +763,16 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                     ? null
                     : message.clientMsgId,
               ),
+              onHorizontalDragStart: (_) => _replyDrag = 0,
+              onHorizontalDragUpdate: (event) =>
+                  _replyDrag += event.primaryDelta ?? 0,
+              onHorizontalDragEnd: (_) {
+                if (_replyDrag > 48 &&
+                    !message.revoked &&
+                    message.messageId.isNotEmpty) {
+                  _reply(message);
+                }
+              },
               onLongPress:
                   message.revoked ||
                       message.messageId.isEmpty ||
@@ -722,6 +812,15 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (!_isBlocked && controller.canCompose)
+              ListTile(
+                leading: const Icon(Icons.reply),
+                title: const Text('Trả lời'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _reply(message);
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.delete_outline),
               title: const Text('Xóa ở phía tôi'),
