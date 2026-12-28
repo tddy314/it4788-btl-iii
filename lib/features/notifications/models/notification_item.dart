@@ -116,6 +116,31 @@ class NotificationItem {
   final bool isSupplemental;
   final String? dateLabel;
 
+  // A friendship target may identify the request, not the sender.
+  String? get friendActorId {
+    final id = actor?.userId;
+    if (id != null && RegExp(r'^[1-9][0-9]*$').hasMatch(id)) return id;
+    final t = target;
+    if (t != null &&
+        const {'USER', 'PROFILE'}.contains(t.type.toUpperCase()) &&
+        RegExp(r'^[1-9][0-9]*$').hasMatch(t.id)) {
+      return t.id;
+    }
+    return null;
+  }
+
+  NotificationTarget? get navigationTarget {
+    if (const {
+      'FRIEND_REQUEST',
+      'FRIEND_ACCEPT',
+      'FRIEND_ACCEPTED',
+    }.contains(type.toUpperCase())) {
+      final id = friendActorId;
+      return id == null ? null : NotificationTarget(type: 'USER', id: id);
+    }
+    return target;
+  }
+
   bool get isRead => isSupplemental || readAt != null;
 
   NotificationItem copyWith({DateTime? readAt}) => NotificationItem(

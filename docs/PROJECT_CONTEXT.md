@@ -2,6 +2,12 @@
 
 > Cập nhật **29/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
 
+## Sửa thông báo kết bạn và gửi GIF · 29/12/2026
+
+- Tab thông báo ưu tiên ID người gửi khi mở hồ sơ từ lời mời hoặc chấp nhận kết bạn. Không coi ID quan hệ là ID người dùng. Ẩn bản bổ sung cùng người mời lệch tối đa 60 giây và giữ trạng thái đọc của server. Tránh lặp tên đã có ở đầu nội dung.
+- Cả hai nút GIF dùng chung bảng chọn có danh mục khi thiếu GIPHY_API_KEY. Kiểm tra định dạng và giới hạn 4 MiB trong bộ nhớ rồi gửi URL GIPHY qua STOMP, không lưu vào luồng ảnh đính kèm cục bộ.
+- Dart analyze lib test sạch. Đã chạy 110 ca thuộc 12 tệp chat và thông báo qua flutter_tester trực tiếp với test_api do flutter test không kết nối được localhost. 110 đạt, gồm 5 ca mới. Chưa chạy toàn bộ dự án, chưa build lại APK/IPA hoặc cài máy. Bản đóng gói bên dưới có trước sửa đổi. Cần thử lời mời thực và gửi/nhận GIF giữa hai máy với backend.
+
 ## Bàn giao 29/12/2026
 
 - Giữ GIF trong chat theo yêu cầu cuối. Không có GIPHY_API_KEY khi build, cần cấu hình để tìm GIF. Android release ARM32/ARM64 ở build/app/outputs/flutter-apk/app-1.0.0.apk trùng app-release.apk, 50.976.545 byte, SHA-256 A551F0C0552465E3AAF9D18E8827F89268583DD31ADC607B74E78CFFCEDEED7. Kiểm tra ZIP, hai thư viện đã strip mỗi ABI, GIPHY, ảnh kính, Inter và chữ ký v2 bằng khóa Android Debug đạt. AssembleRelease 578,5 giây, cảnh báo SDK XML. Log .dart_tool/release-keep-gif.log và sign-keep-gif.log.

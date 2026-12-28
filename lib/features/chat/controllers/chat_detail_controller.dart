@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/storage/draft_store.dart';
 import '../data/chat_repository.dart';
+import '../data/chat_attachment_store.dart';
 import '../data/chat_changes.dart';
 import '../models/chat_event.dart';
 import '../models/chat_message.dart';
@@ -687,9 +689,28 @@ class ChatDetailController extends ChangeNotifier {
     await _addImage(path, '[Hình ảnh]');
   }
 
-  Future<void> sendGiphy(String url) async {
-    if (!_canSend() || !isGiphyUrl(url)) return;
-    await _addImage(url, '[GIF]');
+  Future<void> sendGiphy(
+    String url,
+    Stream<List<int>> chunks, {
+    required bool Function() stillCurrent,
+  }) async {
+    if (!stillCurrent() || !_canSend() || !isGiphyUrl(url)) return;
+    // Validate the downloaded preview, but STOMP expects the GIPHY URL.
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in chunks) {
+      if (!stillCurrent()) return;
+      if (bytes.length + chunk.length > 4 * 1024 * 1024) {
+        throw const AppFailure(FailureKind.rejected, 'GIF vượt quá 4 MB.');
+      }
+      bytes.add(chunk);
+    }
+    if (await ChatAttachmentStore.validateBytes(bytes.takeBytes()) != 'gif') {
+      throw const AppFailure(
+        FailureKind.rejected,
+        'Tệp đã chọn không phải GIF.',
+      );
+    }
+    if (stillCurrent() && _canSend()) await _addImage(url, '[GIF]');
   }
 
   Future<void> _addImage(String path, String text) async {

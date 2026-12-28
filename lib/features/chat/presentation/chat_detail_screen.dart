@@ -4,15 +4,12 @@ import '../../../core/network/connection_monitor.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:dio/dio.dart' as net;
 
 import 'widgets/gif_picker_sheet.dart';
 
 import 'package:image_picker/image_picker.dart';
-
-import 'widgets/giphy_picker.dart';
 
 import '../../../app/app_scope.dart';
 import '../../profile/profile_models.dart';
@@ -266,6 +263,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     final url = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => const GifPickerSheet(),
     );
     if (!mounted ||
@@ -284,45 +282,19 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         followRedirects: false,
       ),
     );
-    Directory? temp;
     try {
-      temp = await Directory.systemTemp.createTemp('sqb-gif-');
-      final file = File('${temp.path}/selected.gif');
       final response = await client.get<net.ResponseBody>(
         url,
         options: net.Options(responseType: net.ResponseType.stream),
       );
-      var size = 0;
-      final sink = file.openWrite();
-      try {
-        await for (final chunk in response.data!.stream) {
-          size += chunk.length;
-          if (size > 4 * 1024 * 1024) {
-            throw const AppFailure(FailureKind.rejected, 'GIF vượt quá 4 MB.');
-          }
-          sink.add(chunk);
-        }
-      } finally {
-        await sink.close();
-      }
-      if (await ChatAttachmentStore.validateFile(file.path) != 'gif') {
-        throw const FormatException();
-      }
       if (!mounted || chat != _controller || !chat.canCompose || _isBlocked) {
         return;
       }
-      final path = await ChatAttachmentStore.keep(
-        file.path,
-        chat.userId,
-        preserve: chat.messages
-            .expand((m) => m.mediaUrls)
-            .where((s) => !s.startsWith('https://'))
-            .toSet(),
+      await chat.sendGiphy(
+        url,
+        response.data!.stream,
+        stillCurrent: () => mounted && chat == _controller && !_isBlocked,
       );
-      if (!mounted || chat != _controller || !chat.canCompose || _isBlocked) {
-        return;
-      }
-      await chat.sendImageMessage(path);
       if (mounted) _showLatestMessages();
     } catch (e) {
       if (mounted) {
@@ -339,13 +311,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     } finally {
       client.close(force: true);
       _loadingGif = false;
-      if (temp != null) {
-        try {
-          await temp.delete(recursive: true);
-        } on FileSystemException {
-          /* Temporary GIF cleanup is best effort. */
-        }
-      }
     }
   }
 
@@ -383,16 +348,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
     try {
       if (source == 'gif') {
-        final url = await showModalBottomSheet<String>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          builder: (_) => const GiphyPicker(),
-        );
-        if (mounted && !_isBlocked && url != null) {
-          await _controller?.sendGiphy(url);
-          _showLatestMessages();
-        }
+        await _pickGif();
         return;
       }
       final picker = ImagePicker();

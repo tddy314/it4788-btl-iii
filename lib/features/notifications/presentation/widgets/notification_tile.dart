@@ -60,6 +60,14 @@ class NotificationTile extends StatelessWidget {
     final theme = Theme.of(context);
     final isUnread = !notification.isRead;
     final actor = notification.actor;
+    final name = actor?.fullName.trim() ?? '';
+    final text =
+        (notification.body.isNotEmpty ? notification.body : notification.title)
+            .trimLeft();
+    final remainder =
+        name.isNotEmpty && (text == name || text.startsWith('$name '))
+        ? text.substring(name.length).trimLeft()
+        : text;
 
     return Card(
       margin: EdgeInsets.zero,
@@ -110,17 +118,15 @@ class NotificationTile extends StatelessWidget {
                     Text.rich(
                       TextSpan(
                         children: [
-                          if (actor != null && actor.fullName.isNotEmpty)
+                          if (name.isNotEmpty)
                             TextSpan(
-                              text: '${actor.fullName} ',
+                              text: remainder.isEmpty ? name : '$name ',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           TextSpan(
-                            text: notification.body.isNotEmpty
-                                ? notification.body
-                                : notification.title,
+                            text: remainder,
                             style: TextStyle(
                               fontWeight: isUnread
                                   ? FontWeight.w500

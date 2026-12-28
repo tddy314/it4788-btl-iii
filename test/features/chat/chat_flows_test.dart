@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -68,6 +69,8 @@ class TestChatRepository extends Fake implements ChatRepository {
   AppFailure? fetchFailure, uploadFailure;
   List<ChatMessage>? cached;
   List<ChatMessage> serverMessages = [];
+  List<String>? sentMedia;
+  String? sentContent;
   int sends = 0, uploads = 0, clears = 0, fetches = 0;
   final readIds = <String>[];
   @override
@@ -123,6 +126,8 @@ class TestChatRepository extends Fake implements ChatRepository {
     required String clientMsgId,
     List<String> mediaUrls = const [],
   }) {
+    sentMedia = mediaUrls;
+    sentContent = content;
     sends++;
   }
 
@@ -171,6 +176,52 @@ Map<String, dynamic> message(
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const gifUrl = 'https://media.giphy.com/media/example/giphy.gif';
+  test(
+    'GIPHY selection sends the validated URL as GIF without file upload',
+    () async {
+      final r = TestChatRepository();
+      final c = controller(r);
+      addTearDown(c.dispose);
+      await c.initialize();
+      final gif = base64Decode(
+        'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+      );
+      await c.sendGiphy(gifUrl, Stream.value(gif), stillCurrent: () => true);
+      expect(r.sends, 1);
+      expect(r.uploads, 0);
+      expect(r.sentMedia, [gifUrl]);
+      expect(r.sentContent, '[GIF]');
+      expect(c.messages.first.messageType, MessageType.gif);
+    },
+  );
+
+  test('GIPHY rejects oversized, invalid and stale selections', () async {
+    final r = TestChatRepository();
+    final c = controller(r);
+    addTearDown(c.dispose);
+    await c.initialize();
+    await expectLater(
+      c.sendGiphy(
+        gifUrl,
+        Stream.fromIterable([
+          List<int>.filled(4194304, 0),
+          [1],
+        ]),
+        stillCurrent: () => true,
+      ),
+      throwsA(isA<AppFailure>()),
+    );
+    await expectLater(
+      c.sendGiphy(gifUrl, Stream.value([1, 2, 3]), stillCurrent: () => true),
+      throwsA(isA<AppFailure>()),
+    );
+    await c.sendGiphy(gifUrl, Stream.value([1]), stillCurrent: () => false);
+    expect(r.sends, 0);
+    expect(r.uploads, 0);
+  });
+
   test('History without a client ID does not lock input after 10 sends or reopening', () async {
     final drafts = DraftStore(MemoryStore());
     final c = controller(TestChatRepository(), drafts: drafts);

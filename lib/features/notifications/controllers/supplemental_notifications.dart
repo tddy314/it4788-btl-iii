@@ -391,9 +391,6 @@ List<NotificationItem> mergeNotificationFeeds(
     final actor = n.actor?.userId;
     final target = n.target;
     final time = n.createdAt.toUtc().toIso8601String();
-    if (n.type == 'FRIEND_REQUEST' && actor != null) {
-      return 'friend:$actor:$time';
-    }
     if (['NEW_COMMENT', 'POST_COMMENT', 'COMMENT'].contains(n.type) &&
         actor != null &&
         target?.type == 'POST') {
@@ -411,6 +408,20 @@ List<NotificationItem> mergeNotificationFeeds(
     return null;
   }
 
+  // Server notification and pending request timestamps can differ slightly.
+  bool matchesRequest(NotificationItem extra) {
+    if (extra.type != 'FRIEND_REQUEST' || extra.friendActorId == null) {
+      return false;
+    }
+    return server.any(
+      (item) =>
+          item.type == 'FRIEND_REQUEST' &&
+          item.friendActorId == extra.friendActorId &&
+          item.createdAt.difference(extra.createdAt).abs() <=
+              const Duration(minutes: 1),
+    );
+  }
+
   final serverEvents = {
     for (final n in server)
       if (event(n) != null) event(n)!,
@@ -418,7 +429,8 @@ List<NotificationItem> mergeNotificationFeeds(
   final combined = <String, NotificationItem>{
     for (final n in server) 'server:${n.notificationId}': n,
     for (final n in supplemental)
-      if (!serverEvents.contains(n.notificationId) &&
+      if (!matchesRequest(n) &&
+          !serverEvents.contains(n.notificationId) &&
           !serverEvents.contains(event(n)))
         n.notificationId: n,
   };

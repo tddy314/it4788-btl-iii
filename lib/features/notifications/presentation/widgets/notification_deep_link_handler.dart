@@ -15,7 +15,7 @@ class NotificationDeepLinkHandler {
     BuildContext context,
     NotificationItem item,
   ) async {
-    final target = item.target;
+    final target = item.navigationTarget;
     final navigator = Navigator.of(context);
     if (_opening[navigator] == true) return;
     if (!item.isSupplemental &&

@@ -201,7 +201,7 @@ class _GifPickerSheetState extends State<GifPickerSheet> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Tìm kiếm GIF',
+                      'GIF · Powered by GIPHY',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
