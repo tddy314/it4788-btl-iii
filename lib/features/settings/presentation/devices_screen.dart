@@ -239,7 +239,17 @@ class _Device {
     final name = data['device_name'] as String?;
     return _Device(
       id,
-      name == null || name.trim().isEmpty ? 'Thiết bị' : name,
+      [
+        if (name != null && name.trim().isNotEmpty && name.trim() != 'Thiết bị')
+          name.trim(),
+        switch (platform) {
+          'ANDROID' => 'Android',
+          'IOS' => 'iOS',
+          _ => platform?.toString() ?? 'Thiết bị',
+        },
+        if (data['os_version'] case final String version) version,
+        '…${id.substring(id.length > 6 ? id.length - 6 : 0)}',
+      ].join(' · '),
       platform == 'ANDROID' || platform == 'IOS',
       data['is_active'] as bool?,
       data['is_current_device'] as bool?,

@@ -589,22 +589,30 @@ void main() {
     expect(r.fetches, greaterThanOrEqualTo(2));
     c.dispose();
   });
-  test('Delayed server commit gets one bounded follow-up read, never a second SEND', () async {
-    final r = TestChatRepository();
-    final c = controller(r, sendRefreshDelay: const Duration(milliseconds: 2));
-    await c.initialize();
-    await c.sendTextMessage('Xin chào');
-    await Future<void>.delayed(const Duration(milliseconds: 8));
-    expect(c.visibleMessages, isEmpty);
-    r.serverMessages = [ChatMessage.fromJson(message(11, content: 'Xin chào'))];
-    await Future<void>.delayed(const Duration(milliseconds: 40));
-    expect(c.visibleMessages.single.messageId, '11');
-    expect(r.sends, 1);
-    expect(r.fetches, 3);
-    await Future<void>.delayed(const Duration(milliseconds: 25));
-    expect(r.fetches, 3);
-    c.dispose();
-  });
+  testWidgets(
+    'Delayed server commit gets one bounded follow-up read, never a second SEND',
+    (tester) async {
+      final r = TestChatRepository();
+      final c = controller(
+        r,
+        sendRefreshDelay: const Duration(milliseconds: 2),
+      );
+      await c.initialize();
+      await c.sendTextMessage('Xin chào');
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(c.visibleMessages, isEmpty);
+      r.serverMessages = [
+        ChatMessage.fromJson(message(11, content: 'Xin chào')),
+      ];
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(c.visibleMessages.single.messageId, '11');
+      expect(r.sends, 1);
+      expect(r.fetches, 3);
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(r.fetches, 3);
+      c.dispose();
+    },
+  );
   test('Post-send refresh queued behind an older GET is not lost', () async {
     final r = TestChatRepository();
     final c = controller(

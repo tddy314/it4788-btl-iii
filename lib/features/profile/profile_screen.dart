@@ -51,6 +51,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   SocialRepository? _social;
   late ProfileController _controller;
   int _revision = 0;
+  Timer? _noticeTimeout;
   String? _message;
 
   @override
@@ -111,7 +112,13 @@ class _ProfileScreenState extends State<ProfileScreen>
         unblockedUserId: action == SocialAction.unblock ? _controller.id : null,
       );
       if (mounted && _social!.lease.active && done) {
+        _noticeTimeout?.cancel();
         setState(() => _message = 'Thành công');
+        _noticeTimeout = Timer(const Duration(seconds: 2), () {
+          if (mounted && _message == 'Thành công') {
+            setState(() => _message = null);
+          }
+        });
       }
     } catch (error) {
       if (mounted && _social!.lease.active) {
@@ -146,6 +153,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   @override
   void dispose() {
+    _noticeTimeout?.cancel();
     widget.changes.removeListener(_changed);
     _controller.dispose();
     _social?.dispose();
@@ -175,166 +183,184 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 'Không thể tải hồ sơ.',
                             onRetry: () => _controller.load(),
                           )
-                  : RefreshIndicator.noSpinner(
-                      onRefresh: () => _controller.load(),
-                      child: ListView(
+                  : ProfilePostsScreen(
+                      key: ValueKey(profile.id),
+                      userId: profile.id,
+                      changes: widget.changes,
+                      refreshHeader: () => _controller.load(),
+                      header: Padding(
                         padding: const EdgeInsets.all(16),
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: [
-                          if (_controller.loading) const AppLoadingLine(),
-                          if (_message != null)
-                            SocialNotice(message: _message!),
-                          if (_controller.fromCache ||
-                              _controller.failure != null)
-                            SocialNotice(
-                              message:
-                                  _controller.failure?.message ??
-                                  'Đang hiển thị thông tin đã lưu trên máy.',
-                              onRetry: _controller.loading
-                                  ? null
-                                  : () => _controller.load(),
-                            ),
-                          if (_controller.statsFailure != null)
-                            SocialNotice(
-                              message:
-                                  'Chưa tải được trạng thái quan hệ. ${_controller.statsFailure!.message}',
-                              onRetry: _controller.loading
-                                  ? null
-                                  : () => _controller.load(),
-                            ),
-                          _header(profile),
-                          const SizedBox(height: 16),
-                          _counts(profile),
-                          const SizedBox(height: 16),
-                          if (_controller.own)
-                            OutlinedButton.icon(
-                              onPressed:
-                                  _controller.writable && !widget.changes.busy
-                                  ? _edit
-                                  : null,
-                              icon: const Icon(Icons.edit_outlined),
-                              label: const Text('Chỉnh sửa hồ sơ'),
-                            )
-                          else
-                            _actions(),
-                          const SizedBox(height: 16),
-                          ListTile(
-                            leading: const Icon(
-                              Icons.workspace_premium_rounded,
-                              color: Color(0xFFE5AB39),
-                            ),
-                            title: const Text('Huy hiệu'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => BadgesScreen.collection(
-                                  userId: _controller.own ? null : profile.id,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_controller.loading) const AppLoadingLine(),
+                            if (_message != null)
+                              SocialNotice(message: _message!),
+                            if (_controller.fromCache ||
+                                _controller.failure != null)
+                              SocialNotice(
+                                message:
+                                    _controller.failure?.message ??
+                                    'Đang hiển thị thông tin đã lưu trên máy.',
+                                onRetry: _controller.loading
+                                    ? null
+                                    : () => _controller.load(),
+                              ),
+                            if (_controller.statsFailure != null)
+                              SocialNotice(
+                                message:
+                                    'Chưa tải được trạng thái quan hệ. ${_controller.statsFailure!.message}',
+                                onRetry: _controller.loading
+                                    ? null
+                                    : () => _controller.load(),
+                              ),
+                            _header(profile),
+                            const SizedBox(height: 16),
+                            _counts(profile),
+                            const SizedBox(height: 16),
+                            if (_controller.own)
+                              OutlinedButton.icon(
+                                onPressed:
+                                    _controller.writable && !widget.changes.busy
+                                    ? _edit
+                                    : null,
+                                icon: const Icon(Icons.edit_outlined),
+                                label: const Text('Chỉnh sửa hồ sơ'),
+                              )
+                            else
+                              _actions(),
+                            const SizedBox(height: 16),
+                            ListTile(
+                              leading: const Icon(
+                                Icons.workspace_premium_rounded,
+                                color: Color(0xFFE5AB39),
+                              ),
+                              title: const Text('Huy hiệu'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => BadgesScreen.collection(
+                                    userId: _controller.own ? null : profile.id,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (_controller.own && !_controller.fromCache)
-                            BadgesScreen.collection(
-                              key: ObjectKey(profile),
-                              preview: true,
-                            ),
-                          const SizedBox(height: 16),
-                          Card(
-                            child: Column(
-                              children: [
-                                if (_controller.own &&
-                                    profile.text('role') == 'STUDENT')
-                                  ListTile(
-                                    leading: const Icon(Icons.school_outlined),
-                                    title: const Text('Lớp học của tôi'),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => MyClassesScreen(
-                                          changes: widget.changes,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                if (_controller.own &&
-                                    profile.text('role') == 'LECTURER')
-                                  ListTile(
-                                    leading: const Icon(Icons.school_outlined),
-                                    title: const Text('Không gian giảng viên'),
-                                    subtitle: const Text(
-                                      'Duyệt câu hỏi, tạo đề và lớp phụ trách',
-                                    ),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute<void>(
-                                        builder: (workspaceContext) => Scaffold(
-                                          appBar: AppBar(
-                                            leading: IconButton(
-                                              tooltip: 'Quay lại',
-                                              icon: const BackButtonIcon(),
-                                              onPressed: () =>
-                                                  Navigator.of(workspaceContext)
-                                                      .pop(),
-                                            ),
-                                            title: const Text(
-                                              'Không gian giảng viên',
-                                            ),
-                                          ),
-                                          body: const SafeArea(
-                                            child: AcademicWorkspace(),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                for (final sessions in [
-                                  false,
+                            if (_controller.own && !_controller.fromCache)
+                              BadgesScreen.collection(
+                                key: ObjectKey(profile),
+                                preview: true,
+                              ),
+                            const SizedBox(height: 16),
+                            Card(
+                              child: Column(
+                                children: [
                                   if (_controller.own &&
-                                      profile.text('role') != 'LECTURER')
-                                    true,
-                                ])
-                                  ListTile(
-                                    leading: Icon(
-                                      sessions
-                                          ? Icons.menu_book_outlined
-                                          : Icons.article_outlined,
-                                    ),
-                                    title: Text(
-                                      sessions ? 'Phiên đề xuất' : 'Bài viết',
-                                    ),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    enabled:
-                                        !sessions ||
-                                        (!_controller.fromCache &&
-                                            _controller.failure == null),
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => ProfileContentScreen(
-                                          userId: profile.id,
-                                          changes: widget.changes,
-                                          sessions: sessions,
+                                      profile.text('role') == 'STUDENT')
+                                    ListTile(
+                                      leading: const Icon(
+                                        Icons.school_outlined,
+                                      ),
+                                      title: const Text('Lớp học của tôi'),
+                                      trailing: const Icon(Icons.chevron_right),
+                                      onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => MyClassesScreen(
+                                            changes: widget.changes,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                  if (_controller.own &&
+                                      profile.text('role') == 'LECTURER')
+                                    ListTile(
+                                      leading: const Icon(
+                                        Icons.school_outlined,
+                                      ),
+                                      title: const Text(
+                                        'Không gian giảng viên',
+                                      ),
+                                      subtitle: const Text(
+                                        'Duyệt câu hỏi, tạo đề và lớp phụ trách',
+                                      ),
+                                      trailing: const Icon(Icons.chevron_right),
+                                      onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (workspaceContext) =>
+                                              Scaffold(
+                                                appBar: AppBar(
+                                                  leading: IconButton(
+                                                    tooltip: 'Quay lại',
+                                                    icon:
+                                                        const BackButtonIcon(),
+                                                    onPressed: () =>
+                                                        Navigator.of(
+                                                          workspaceContext,
+                                                        ).pop(),
+                                                  ),
+                                                  title: const Text(
+                                                    'Không gian giảng viên',
+                                                  ),
+                                                ),
+                                                body: const SafeArea(
+                                                  child: AcademicWorkspace(),
+                                                ),
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  for (final sessions in <bool>[
+                                    if (_controller.own &&
+                                        profile.text('role') != 'LECTURER')
+                                      true,
+                                  ])
+                                    ListTile(
+                                      leading: Icon(
+                                        sessions
+                                            ? Icons.menu_book_outlined
+                                            : Icons.article_outlined,
+                                      ),
+                                      title: Text(
+                                        sessions ? 'Phiên đề xuất' : 'Bài viết',
+                                      ),
+                                      trailing: const Icon(Icons.chevron_right),
+                                      enabled:
+                                          !sessions ||
+                                          (!_controller.fromCache &&
+                                              _controller.failure == null),
+                                      onTap: () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => ProfileContentScreen(
+                                            userId: profile.id,
+                                            changes: widget.changes,
+                                            sessions: sessions,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          _information(profile),
-                          if (_controller.own) ...[
-                            const SizedBox(height: 8),
-                            ListTile(
-                              leading: const Icon(Icons.block_outlined),
-                              title: const Text('Danh sách chặn'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _people(RelationshipList.blocked),
+                            _information(profile),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Bài viết',
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
+                            if (_controller.own) ...[
+                              const SizedBox(height: 8),
+                              ListTile(
+                                leading: const Icon(Icons.block_outlined),
+                                title: const Text('Danh sách chặn'),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => _people(RelationshipList.blocked),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
             ),
@@ -489,7 +515,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       ),
                     ),
                   Positioned(
-                    top: 8,
+                    top: 8 + MediaQuery.paddingOf(context).top,
                     right: 10,
                     child: Row(
                       children: [

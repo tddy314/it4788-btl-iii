@@ -1,5 +1,7 @@
 import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/widgets/app_states.dart';
 import '../../app/app_scope.dart';
@@ -125,6 +127,20 @@ class SettingsScreen extends StatelessWidget {
                   enabled: !auth.busy,
                   onTap: () => _logout(context),
                 ),
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                  ListTile(
+                    leading: const Icon(Icons.power_settings_new),
+                    title: const Text('Đóng ứng dụng'),
+                    enabled: !auth.busy,
+                    onTap: () async {
+                      try {
+                        await const MethodChannel('sqb.device')
+                            .invokeMethod<void>('close');
+                      } on MissingPluginException {
+                        await SystemNavigator.pop();
+                      }
+                    },
+                  ),
               ],
             ),
           ),

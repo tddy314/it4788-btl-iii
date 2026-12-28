@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../core/network/api_client.dart';
@@ -18,6 +21,16 @@ class AuthRepository {
     CancelToken? cancelToken,
   }) async {
     final deviceId = await device.getId();
+    Map<String, String>? details;
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        details = await const MethodChannel('sqb.device')
+            .invokeMapMethod<String, String>('info')
+            .timeout(const Duration(milliseconds: 500));
+      }
+    } catch (_) {
+      /* Older hosts can still log in. */
+    }
     try {
       return await api.request(
         'auth/native/login',
@@ -28,6 +41,8 @@ class AuthRepository {
           'email': email.trim(),
           'password': password,
           'device_id': deviceId,
+          'device_name': ?details?['model'],
+          'os_version': ?details?['os'],
           'platform': defaultTargetPlatform == TargetPlatform.iOS
               ? 'IOS'
               : 'ANDROID',

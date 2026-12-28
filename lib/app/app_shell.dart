@@ -191,7 +191,11 @@ class _AppShellState extends State<AppShell> {
               TickerMode(
                 enabled: tab.index == _selected,
                 child: tab == AppTab.feed || tab == AppTab.profile
-                    ? SafeArea(bottom: false, child: _page(tab, context))
+                    ? SafeArea(
+                        top: Theme.of(context).brightness != Brightness.light,
+                        bottom: false,
+                        child: _page(tab, context),
+                      )
                     : SafeArea(top: false, child: _page(tab, context)),
               ),
         ],

@@ -43,10 +43,18 @@ class PostsRepository {
   }) {
     validateVisibility(visibility);
     validatePost(content, media);
-    if (media.any((m) => m.type != 'IMAGE')) {
+    if (media.any(
+      (m) =>
+          m.isVideo &&
+          (m.duration == null ||
+              m.duration! < 1 ||
+              m.duration! > 10 ||
+              (m.size ?? 0) <= 0 ||
+              m.size! > 10 * 1024 * 1024),
+    )) {
       throw const AppFailure(
         FailureKind.rejected,
-        'Bài viết cá nhân chỉ nhận ảnh tĩnh.',
+        'Video cần dài 1–10 giây và tối đa 10 MB.',
       );
     }
     return api.request(
@@ -197,7 +205,7 @@ class PostsRepository {
     if (content.trim().isEmpty && media.isEmpty) {
       throw const AppFailure(
         FailureKind.rejected,
-        'Nhập nội dung hoặc chọn ảnh cho bài viết.',
+        'Nhập nội dung hoặc chọn ảnh, video cho bài viết.',
       );
     }
     if (media.any((m) => !['IMAGE', 'VIDEO'].contains(m.type)) ||

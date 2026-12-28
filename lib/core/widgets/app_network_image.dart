@@ -64,7 +64,28 @@ class AppAvatar extends StatelessWidget {
     label: name,
     image: true,
     child: ClipOval(
-      child: imageUrl == null || imageUrl!.isEmpty
+      child:
+          const {
+            'hệ thống',
+            'system',
+            'sqb',
+          }.contains(name.trim().toLowerCase())
+          ? Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              color: const Color(0xffbceaff),
+              child: Text(
+                'SQB',
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: size * .32,
+                  color: const Color(0xff102335),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            )
+          : imageUrl == null || imageUrl!.isEmpty
           ? SizedBox(
               width: size,
               height: size,

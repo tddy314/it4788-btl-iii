@@ -106,7 +106,13 @@ class _PostVideoState extends State<PostVideo> with WidgetsBindingObserver {
     }
   }
 
+  (bool, bool, bool)? _controls;
   void _changed() {
+    final v = _controller?.value;
+    if (v == null) return;
+    final next = (v.isPlaying, v.isBuffering, v.hasError);
+    if (next == _controls) return;
+    _controls = next;
     if (!mounted) return;
     if (_controller?.value.hasError == true) {
       _error = 'Video bị gián đoạn. Kiểm tra kết nối rồi thử lại.';

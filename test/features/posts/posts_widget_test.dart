@@ -1708,7 +1708,7 @@ void main() {
       await tester.tap(find.text('Đăng bài'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Nhập nội dung hoặc chọn ảnh cho bài viết.'),
+        find.text('Nhập nội dung hoặc chọn ảnh, video cho bài viết.'),
         findsOneWidget,
       );
       await tester.scrollUntilVisible(

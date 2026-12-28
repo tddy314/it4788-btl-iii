@@ -1,4 +1,7 @@
 import 'dart:io';
+
+import 'package:video_player/video_player.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
@@ -112,20 +115,35 @@ class PostMediaService {
     final video =
         bytes.length > 12 &&
         String.fromCharCodes(bytes.sublist(4, 8)) == 'ftyp';
-    if (video) {
-      throw const AppFailure(
-        FailureKind.rejected,
-        'Bài viết cá nhân chỉ nhận ảnh tĩnh. Không hỗ trợ tải video mới.',
-      );
-    }
-    if (!jpeg && !png && !webp) {
-      throw const AppFailure(
-        FailureKind.rejected,
-        'Chọn ảnh JPEG/PNG/WebP tĩnh hợp lệ.',
-      );
-    }
     int width, height;
-    {
+    int? duration;
+    if (video && source.path.toLowerCase().endsWith('.mp4')) {
+      final player = VideoPlayerController.file(File(source.path));
+      try {
+        await player.initialize().timeout(const Duration(seconds: 12));
+        final value = player.value;
+        validateSizeDuration(size, video: true, duration: value.duration);
+        width = value.size.width.round();
+        height = value.size.height.round();
+        if (width <= 0 || height <= 0) throw AppFailure.invalidData;
+        duration = (value.duration.inMilliseconds / 1000).ceil();
+      } on AppFailure {
+        rethrow;
+      } catch (_) {
+        throw const AppFailure(
+          FailureKind.rejected,
+          'Không đọc được video MP4.',
+        );
+      } finally {
+        await player.dispose();
+      }
+    } else {
+      if (!jpeg && !png && !webp) {
+        throw const AppFailure(
+          FailureKind.rejected,
+          'Chọn ảnh tĩnh JPEG/PNG/WebP hoặc video MP4.',
+        );
+      }
       validateSizeDuration(size, video: false);
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       try {
@@ -158,7 +176,9 @@ class PostMediaService {
         buffer.dispose();
       }
     }
-    final ext = jpeg
+    final ext = video
+        ? 'mp4'
+        : jpeg
         ? 'jpg'
         : png
         ? 'png'
@@ -175,8 +195,13 @@ class PostMediaService {
     }
     return DraftAttachment(
       path: path,
-      type: 'IMAGE',
-      mime: jpeg ? 'image/jpeg' : 'image/$ext',
+      duration: duration,
+      type: video ? 'VIDEO' : 'IMAGE',
+      mime: video
+          ? 'video/mp4'
+          : jpeg
+          ? 'image/jpeg'
+          : 'image/$ext',
       size: size,
       width: width,
       height: height,

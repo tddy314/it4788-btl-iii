@@ -683,7 +683,13 @@ class ChatDetailController extends ChangeNotifier {
 
   Future<void> sendImageMessage(String path) async {
     if (!_canSend()) return;
-    await _addImage(path, path.endsWith('.gif') ? '[GIF]' : '[Hình ảnh]');
+    if (path.endsWith('.gif')) return;
+    await _addImage(path, '[Hình ảnh]');
+  }
+
+  Future<void> sendGiphy(String url) async {
+    if (!_canSend() || !isGiphyUrl(url)) return;
+    await _addImage(url, '[GIF]');
   }
 
   Future<void> _addImage(String path, String text) async {
@@ -694,7 +700,7 @@ class ChatDetailController extends ChangeNotifier {
       senderId: userId,
       senderName: currentUserName,
       content: text,
-      messageType: path.endsWith('.gif') ? MessageType.gif : MessageType.image,
+      messageType: text == '[GIF]' ? MessageType.gif : MessageType.image,
       mediaUrls: [path],
       createdAt: DateTime.now(),
       status: MessageStatus.sending,
@@ -795,7 +801,28 @@ class ChatDetailController extends ChangeNotifier {
 
   void _recordRemoved(String id) {
     _removed.add(id);
-    ChatChanges.removed(userId, id);
+    final recalled = _revocations[id];
+    final previous = visibleMessages
+        .where((m) => m.messageId.isNotEmpty && m.messageId != id && !m.hidden)
+        .firstOrNull;
+    final preview = recalled ?? previous;
+    ChatChanges.removed(
+      userId,
+      id,
+      preview == null
+          ? ''
+          : preview.revoked
+          ? (preview.isMine(userId)
+                ? 'Bạn đã xóa một tin nhắn'
+                : 'Tin nhắn đã được thu hồi.')
+          : preview.content.isNotEmpty
+          ? preview.content
+          : preview.messageType == MessageType.gif
+          ? '[GIF]'
+          : '[Hình ảnh]',
+      preview?.revoked == true && preview?.isMine(userId) == true,
+      preview?.messageId,
+    );
     while (_removed.length > 200) {
       _removed.remove(_removed.first);
     }

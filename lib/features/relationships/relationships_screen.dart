@@ -44,6 +44,7 @@ class _RelationshipsScreenState extends State<RelationshipsScreen>
   late RelationshipList _selected;
   bool _initialized = false;
   int _revision = 0;
+  Timer? _noticeTimeout;
   String? _message;
 
   @override
@@ -131,7 +132,13 @@ class _RelationshipsScreenState extends State<RelationshipsScreen>
         unblockedUserId: action == SocialAction.unblock ? person.id : null,
       );
       if (mounted && _repository.lease.active && done) {
+        _noticeTimeout?.cancel();
         setState(() => _message = 'Thành công');
+        _noticeTimeout = Timer(const Duration(seconds: 2), () {
+          if (mounted && _message == 'Thành công') {
+            setState(() => _message = null);
+          }
+        });
       }
     } catch (error) {
       if (mounted && _repository.lease.active) {
@@ -142,6 +149,7 @@ class _RelationshipsScreenState extends State<RelationshipsScreen>
 
   @override
   void dispose() {
+    _noticeTimeout?.cancel();
     if (_initialized) {
       widget.changes.removeListener(_changed);
       _repository.dispose();

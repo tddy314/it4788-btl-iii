@@ -26,7 +26,7 @@ class ConversationsController extends ChangeNotifier {
   int _generation = 0;
   Timer? _eventRefresh;
   StreamSubscription<ChatMessageRemoval>? _removals;
-  final _removedPreviews = <String>{};
+  final _removedPreviews = <String, ChatMessageRemoval>{};
   String? _errorMessage, _after, _cursor;
   bool get _active => !_disposed && _isCurrent();
   List<ConversationItem> get items => List.unmodifiable(_items);
@@ -42,9 +42,9 @@ class ConversationsController extends ChangeNotifier {
   Future<void> initialize() async {
     _removals ??= ChatChanges.removals.listen((event) {
       if (!_active || event.userId != userId) return;
-      _removedPreviews.add(event.messageId);
+      _removedPreviews[event.messageId] = event;
       while (_removedPreviews.length > 200) {
-        _removedPreviews.remove(_removedPreviews.first);
+        _removedPreviews.remove(_removedPreviews.keys.first);
       }
       _items = _items.map(_safePreview).toList();
       _notify();
@@ -54,6 +54,20 @@ class ConversationsController extends ChangeNotifier {
       final cached = await repository.loadCachedConversations(userId);
       if (!_active) return;
       if (cached != null) {
+        for (final item in cached.items) {
+          if (item.lastMessageId != null && item.ownRecall) {
+            _removedPreviews.putIfAbsent(
+              item.lastMessageId!,
+              () => ChatMessageRemoval(
+                userId,
+                item.lastMessageId!,
+                'Bạn đã xóa một tin nhắn',
+                true,
+                item.lastMessageId,
+              ),
+            );
+          }
+        }
         _items = cached.items
             .where((e) => e.type == 'DIRECT')
             .map(_safePreview)
@@ -226,10 +240,18 @@ class ConversationsController extends ChangeNotifier {
     super.dispose();
   }
 
-  ConversationItem _safePreview(ConversationItem item) =>
-      _removedPreviews.contains(item.lastMessageId)
-      ? item.copyWith(lastMessageContent: '')
-      : item;
+  ConversationItem _safePreview(ConversationItem item) {
+    final visited = <String>{};
+    while (true) {
+      final removed = _removedPreviews[item.lastMessageId];
+      if (removed == null || !visited.add(removed.messageId)) return item;
+      item = item.copyWith(
+        lastMessageId: removed.previousId,
+        lastMessageContent: removed.preview,
+        ownRecall: removed.ownRecall,
+      );
+    }
+  }
 
   Future<void> _savePreviewChanges() async {
     try {

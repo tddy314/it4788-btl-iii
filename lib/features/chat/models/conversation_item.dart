@@ -7,6 +7,7 @@ class ConversationItem {
     required this.displayName,
     this.displayAvatarUrl,
     this.lastMessageContent,
+    this.ownRecall = false,
     this.lastMessageId,
     this.unreadCount = 0,
     this.updatedAt,
@@ -18,6 +19,7 @@ class ConversationItem {
   final String displayName;
   final String? displayAvatarUrl;
   final String? lastMessageContent;
+  final bool ownRecall;
   final String? lastMessageId;
   final int unreadCount;
   final DateTime? updatedAt;
@@ -26,6 +28,7 @@ class ConversationItem {
   ConversationItem copyWith({
     String? partnerId,
     String? lastMessageContent,
+    bool? ownRecall,
     String? lastMessageId,
     int? unreadCount,
     DateTime? updatedAt,
@@ -35,6 +38,7 @@ class ConversationItem {
     displayName: displayName,
     displayAvatarUrl: displayAvatarUrl,
     lastMessageContent: lastMessageContent ?? this.lastMessageContent,
+    ownRecall: ownRecall ?? this.ownRecall,
     lastMessageId: lastMessageId ?? this.lastMessageId,
     unreadCount: unreadCount ?? this.unreadCount,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -91,9 +95,21 @@ class ConversationItem {
           ? resolvedName
           : 'Cuộc trò chuyện',
       displayAvatarUrl: resolvedAvatar,
+      ownRecall: json['local_own_recall'] == true,
       lastMessageContent: lastMsg?['revoked'] == true
-          ? 'Tin nhắn đã được thu hồi.'
-          : lastMsg?['content'] as String?,
+          ? (currentUserId != null &&
+                    lastMsg?['sender_id']?.toString() == currentUserId
+                ? 'Bạn đã xóa một tin nhắn'
+                : 'Tin nhắn đã được thu hồi.')
+          : switch (lastMsg?['content']) {
+              final String content when content.trim().isNotEmpty => content,
+              _ => switch (lastMsg?['message_type']) {
+                'GIF' => '[GIF]',
+                'IMAGE' => '[Hình ảnh]',
+                'VIDEO' => '[Video]',
+                _ => null,
+              },
+            },
       lastMessageId: (lastMsg?['message_id'] ?? lastMsg?['id'])?.toString(),
       unreadCount: unread,
       updatedAt: parseDate(json['updated_at'] ?? lastMsg?['created_at']),
@@ -106,6 +122,7 @@ class ConversationItem {
     'type': type,
     'display_name': displayName,
     'display_avatar_url': displayAvatarUrl,
+    if (ownRecall) 'local_own_recall': true,
     'last_message': {
       if (lastMessageId != null) 'message_id': lastMessageId,
       if (lastMessageContent != null) 'content': lastMessageContent,

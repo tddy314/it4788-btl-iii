@@ -475,7 +475,9 @@ class _AnsweredOption extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final (background, icon, color) = correct
         ? (
-            answerGreen(context).withValues(alpha: .11),
+            Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xff115438)
+                : answerGreen(context).withValues(alpha: .11),
             Icons.check_circle,
             answerGreen(context),
           )
@@ -497,7 +499,12 @@ class _AnsweredOption extends StatelessWidget {
           Expanded(
             child: Text(
               '${option.key}. ${option.text}',
-              style: correct ? TextStyle(color: answerGreen(context)) : null,
+              style: correct
+                  ? TextStyle(
+                      color: answerGreen(context),
+                      fontWeight: FontWeight.w600,
+                    )
+                  : null,
             ),
           ),
           if (selected)

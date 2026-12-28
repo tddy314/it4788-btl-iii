@@ -80,40 +80,48 @@ class FeedRepository {
       cancelToken: cancel,
       decode: (v) => CursorPage.fromJson(v, FeedItem.fromEvent),
     );
-    final items = <FeedItem>[];
-    // A CREATED_POST event survives deletion on the live server. Validate its
-    // target before displaying or caching it, even if its snapshot looks full.
-    for (var offset = 0; offset < page.items.length; offset += 4) {
-      final batch = page.items.skip(offset).take(4);
-      final resolved = await Future.wait(
-        batch.map((item) async {
-          if (item.targetType != 'POST') {
-            return item;
-          }
-          try {
-            final post = await api.get(
-              'posts/${item.targetId}',
-              decode: Post.fromJson,
-              cancelToken: cancel,
-            );
-            if (!post.visibleTo(api.session.tokens?.userId)) {
-              onPostUnavailable?.call(item.targetId);
-              return null;
-            }
-            return item.withPost(post);
-          } on AppFailure catch (error) {
-            if (error.kind == FailureKind.forbidden ||
-                error.kind == FailureKind.notFound) {
-              onPostUnavailable?.call(item.targetId);
-              return null;
-            }
-            rethrow;
-          }
-        }),
-      );
-      items.addAll(resolved.whereType<FeedItem>());
+    // Keep four slots busy without making the next group wait for a slow post.
+    final items = List<FeedItem?>.filled(page.items.length, null);
+    var next = 0;
+    Future<FeedItem?> resolve(FeedItem item) async {
+      if (item.targetType != 'POST') {
+        return item;
+      }
+      try {
+        final post = await api.get(
+          'posts/${item.targetId}',
+          decode: Post.fromJson,
+          cancelToken: cancel,
+        );
+        if (!post.visibleTo(api.session.tokens?.userId)) {
+          onPostUnavailable?.call(item.targetId);
+          return null;
+        }
+        return item.withPost(post);
+      } on AppFailure catch (error) {
+        if (error.kind == FailureKind.forbidden ||
+            error.kind == FailureKind.notFound) {
+          onPostUnavailable?.call(item.targetId);
+          return null;
+        }
+        rethrow;
+      }
     }
-    return CursorPage(items, page.after, page.hasNext);
+
+    Future<void> worker() async {
+      while (next < page.items.length && !cancel.isCancelled) {
+        final index = next++;
+        items[index] = await resolve(page.items[index]);
+      }
+    }
+
+    await Future.wait(List.generate(4, (_) => worker()));
+    if (cancel.isCancelled) throw cancel.cancelError!;
+    return CursorPage(
+      items.whereType<FeedItem>().toList(),
+      page.after,
+      page.hasNext,
+    );
   }
 
   Future<int> newCount(DateTime since, CancelToken cancel) => api.get(

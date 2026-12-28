@@ -1,10 +1,13 @@
 import '../../../app/reconnect.dart';
+import '../../../core/network/connection_monitor.dart';
 
 import 'package:flutter/material.dart';
 
 import 'dart:async';
 
 import 'package:image_picker/image_picker.dart';
+
+import 'widgets/giphy_picker.dart';
 
 import '../../../app/app_scope.dart';
 import '../../profile/profile_models.dart';
@@ -59,6 +62,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
   late String _convId;
   late String _pName;
   String? _pAvatar;
+  Timer? _blockTimer;
+  String? _expanded;
+  bool get _offline =>
+      _repository?.api.connection.status == ConnectionStatus.offline;
   bool _isBlocked = false, _mine = false, _checking = false;
   String? _partner;
   SocialRepository? _socialRepo;
@@ -84,7 +91,14 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     setState(() => _checking = true);
     try {
       final own = await repo.blocksUser(id);
-      final blocked = own || (await repo.stats(id)).blocked == true;
+      final stats = own ? null : await repo.stats(id);
+      final blocked = own || stats?.blocked == true;
+      if (mounted &&
+          repo.lease.active &&
+          stats?.blocked == false &&
+          (_isBlocked || _controller?.accessDenied == true)) {
+        unawaited(_controller?.reconnect());
+      }
       if (mounted && repo.lease.active) {
         setState(() {
           _mine = own;
@@ -196,6 +210,16 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
             ..initialize();
 
       _scrollController.addListener(_onScroll);
+      _blockTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+        if (mounted &&
+            (_isBlocked || _controller?.accessDenied == true) &&
+            !_offline &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          _checkBlock();
+        }
+      });
     }
   }
 
@@ -209,6 +233,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _blockTimer?.cancel();
     _scrollController.dispose();
     _controller?.dispose();
     _socialRepo?.dispose();
@@ -231,7 +256,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
   Future<void> _pickAndSendImage() async {
     if (_controller?.canCompose != true) return;
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showModalBottomSheet<Object>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -241,8 +266,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Chọn ảnh hoặc GIF từ thư viện'),
+              title: const Text('Chọn ảnh từ thư viện'),
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.gif_box_outlined),
+              title: const Text('GIF từ GIPHY'),
+              onTap: () => Navigator.pop(ctx, 'gif'),
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt_rounded),
@@ -257,12 +287,25 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     if (source == null || !mounted) return;
 
     try {
+      if (source == 'gif') {
+        final url = await showModalBottomSheet<String>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          builder: (_) => const GiphyPicker(),
+        );
+        if (mounted && !_isBlocked && url != null) {
+          await _controller?.sendGiphy(url);
+          _showLatestMessages();
+        }
+        return;
+      }
       final picker = ImagePicker();
       final files = source == ImageSource.gallery
           ? await picker.pickMultiImage(requestFullMetadata: false)
           : [
               ?await picker.pickImage(
-                source: source,
+                source: ImageSource.camera,
                 maxWidth: 1920,
                 maxHeight: 1920,
                 imageQuality: 85,
@@ -318,7 +361,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     final theme = Theme.of(context);
 
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, _repository?.api.connection]),
       builder: (context, _) {
         return Scaffold(
           appBar: AppBar(
@@ -374,7 +417,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
           ),
           body: Column(
             children: [
-              if (controller.errorMessage != null &&
+              if (!_offline &&
+                  !controller.accessDenied &&
+                  controller.errorMessage != null &&
                   controller.messages.isNotEmpty)
                 MaterialBanner(
                   content: Text(controller.errorMessage!),
@@ -419,9 +464,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 ),
 
               // Nếu đang bị chặn thì hiện banner cảnh báo, ngược lại hiện thanh chat input
-              if (_checking)
-                const AppLoadingLine()
-              else if (_isBlocked || controller.accessDenied)
+              if (_isBlocked || controller.accessDenied)
                 Container(
                   width: double.infinity,
                   color: theme.colorScheme.errorContainer,
@@ -461,7 +504,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 )
               else
                 ChatInputBar(
-                  enabled: controller.canCompose,
+                  enabled: !_checking && controller.canCompose,
                   initialText: controller.draftText,
                   onTextChanged: controller.onTextChanged,
                   onSendText: (text) async {
@@ -488,6 +531,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
       return const AppLoadingState(message: 'Đang tải…');
     }
 
+    if (messages.isEmpty && (_offline || controller.accessDenied)) {
+      return const SizedBox.shrink();
+    }
     if (controller.errorMessage != null && messages.isEmpty) {
       return AppErrorState(
         message: controller.errorMessage!,
@@ -536,6 +582,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 const Duration(minutes: 3);
         final startsSection =
             older == null ||
+            !DateUtils.isSameDay(
+              message.createdAt.toLocal(),
+              older.createdAt.toLocal(),
+            ) ||
             message.createdAt.difference(older.createdAt).abs() >=
                 const Duration(minutes: 15);
         final isMine = message.isMine(controller.userId);
@@ -546,8 +596,22 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 .take(index)
                 .any((m) => m.isMine(controller.userId) && m.isRead);
         final localTime = message.createdAt.toLocal();
+        final now = DateTime.now();
+        final days = DateTime.utc(now.year, now.month, now.day)
+            .difference(
+              DateTime.utc(localTime.year, localTime.month, localTime.day),
+            )
+            .inDays;
+        final prefix = switch (days) {
+          0 => '',
+          1 => 'Hôm qua · ',
+          >= 2 && < 7 =>
+            "${const ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'][localTime.weekday - 1]} · ",
+          _ =>
+            "${localTime.day} thg ${localTime.month}${now.year == localTime.year ? '' : ' ${localTime.year}'} · ",
+        };
         final dateLabel =
-            '${localTime.day.toString().padLeft(2, '0')}/${localTime.month.toString().padLeft(2, '0')}/${localTime.year} · ${localTime.hour.toString().padLeft(2, '0')}:${localTime.minute.toString().padLeft(2, '0')}';
+            "$prefix${localTime.hour.toString().padLeft(2, '0')}:${localTime.minute.toString().padLeft(2, '0')}";
         return Column(
           children: [
             if (startsSection)
@@ -561,6 +625,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 ),
               ),
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(
+                () => _expanded = _expanded == message.clientMsgId
+                    ? null
+                    : message.clientMsgId,
+              ),
               onLongPress:
                   message.revoked ||
                       message.messageId.isEmpty ||
@@ -572,7 +642,12 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 currentUserId: controller.userId,
                 onRetry: () => controller.retryFailedMessage(message),
                 showAvatar: !grouped(newer),
-                showTime: false,
+                showTime: _expanded == message.clientMsgId,
+                gallery: () => messages.reversed
+                    .where((m) => !m.revoked && !m.hidden)
+                    .expand((m) => m.mediaUrls)
+                    .where((u) => u.isNotEmpty)
+                    .toList(),
                 showStatus:
                     isMine &&
                     (message.status != MessageStatus.sent || latestSeen),

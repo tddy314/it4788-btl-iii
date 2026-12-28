@@ -265,7 +265,12 @@ class _FeedScreenState extends State<FeedScreen>
           children: [
             FeedBanner(background),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8 + MediaQuery.paddingOf(context).top,
+                12,
+                8,
+              ),
               child: IconButtonTheme(
                 data: IconButtonThemeData(
                   style: IconButton.styleFrom(foregroundColor: foreground),

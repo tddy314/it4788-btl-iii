@@ -10,6 +10,20 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sqb.device")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "info" -> result.success(mapOf(
+                        "model" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                        "os" to android.os.Build.VERSION.RELEASE
+                    ))
+                    "close" -> {
+                        result.success(null)
+                        finishAndRemoveTask()
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sqb.lecturer_documents")
             .setMethodCallHandler { call, result ->
                 if (call.method != "open") {

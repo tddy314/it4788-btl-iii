@@ -2,6 +2,14 @@ import '../../../core/errors/app_failure.dart';
 
 enum MessageStatus { sending, sent, failed, unconfirmed }
 
+bool isGiphyUrl(String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null &&
+      uri.scheme == 'https' &&
+      uri.host.endsWith('.giphy.com') &&
+      uri.path.endsWith('.gif');
+}
+
 enum MessageType { text, image, gif }
 
 enum MessageDeleteScope {

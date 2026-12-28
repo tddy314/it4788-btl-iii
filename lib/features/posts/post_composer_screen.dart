@@ -115,7 +115,10 @@ class _PostComposerScreenState extends State<PostComposerScreen>
         widget.original,
       );
       final List<XFile> files;
-      if (kind == 'images') {
+      if (kind == 'video') {
+        final file = await _picker.pickVideo(source: ImageSource.gallery);
+        files = file == null ? [] : [file];
+      } else if (kind == 'images') {
         files = await _picker.pickMultiImage();
       } else {
         final file = await _picker.pickImage(source: ImageSource.camera);
@@ -272,7 +275,7 @@ class _PostComposerScreenState extends State<PostComposerScreen>
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Tối đa 500 từ · 4 ảnh tĩnh'),
+                child: Text('Tối đa 500 từ · 4 ảnh hoặc 1 video'),
               ),
               TextField(
                 controller: _text,
@@ -350,6 +353,11 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                     label: const Text('Chọn ảnh'),
                   ),
                   OutlinedButton.icon(
+                    onPressed: locked ? null : () => _pick('video'),
+                    icon: const Icon(Icons.videocam_outlined),
+                    label: const Text('Chọn video'),
+                  ),
+                  OutlinedButton.icon(
                     onPressed: locked ? null : () => _pick('camera'),
                     icon: const Icon(Icons.photo_camera_outlined),
                     label: const Text('Chụp ảnh'),
@@ -357,7 +365,7 @@ class _PostComposerScreenState extends State<PostComposerScreen>
                 ],
               ),
               const Text(
-                'Tối đa 4 ảnh tĩnh, mỗi ảnh tối đa 4 MB. Bạn vẫn có thể xem video bài giảng trên bảng tin.',
+                'Tối đa 4 ảnh tĩnh, mỗi ảnh tối đa 4 MB. Hoặc 1 video MP4 từ 1 đến 10 giây, tối đa 10 MB.',
               ),
               if (c.message != null && !c.message!.startsWith('Đã khôi phục'))
                 Padding(

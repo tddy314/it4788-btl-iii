@@ -101,6 +101,9 @@ class ChatAttachmentStore {
   }) async {
     final file = File(path);
     final extension = await validateFile(path);
+    if (extension == 'gif') {
+      throw const AppFailure(FailureKind.rejected, 'Hãy chọn GIF từ GIPHY.');
+    }
     final root = await getApplicationSupportDirectory();
     final folder = Directory(
       '${root.path}/chat-drafts/${Uri.encodeComponent(userId)}',

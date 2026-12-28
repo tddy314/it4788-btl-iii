@@ -263,7 +263,13 @@ class ChatRepository {
             items: cached.items
                 .map(
                   (item) => item.lastMessageId == result.messageId
-                      ? item.copyWith(lastMessageContent: '')
+                      ? item.copyWith(
+                          ownRecall: scope == MessageDeleteScope.everyone,
+                          lastMessageContent:
+                              scope == MessageDeleteScope.everyone
+                              ? 'Bạn đã xóa một tin nhắn'
+                              : '',
+                        )
                       : item,
                 )
                 .toList(),

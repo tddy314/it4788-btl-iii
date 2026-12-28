@@ -108,9 +108,23 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _filters(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          Container(
+            margin: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              color: const Color(0xff102334),
+              image: const DecorationImage(
+                image: AssetImage('assets/backgrounds/glass.png'),
+                fit: BoxFit.cover,
+                alignment: Alignment.centerRight,
+                colorFilter: ColorFilter.mode(
+                  Color(0x66081728),
+                  BlendMode.darken,
+                ),
+              ),
+              border: Border.all(color: const Color(0x557ad6ff)),
+            ),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -128,7 +142,10 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
                       exact
                           ? '${controller.items.length} phiên đề xuất'
                           : 'Phiên đề xuất',
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
                     );
                   },
                 ),
@@ -140,13 +157,14 @@ class _MySubmissionsViewState extends State<MySubmissionsView>
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     minimumSize: const Size(0, 34),
                   ),
-                  iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.north_east, size: 16),
+
+                  icon: const Icon(Icons.add_rounded, size: 16),
                   label: const Text('Đề xuất câu hỏi'),
                 ),
               ],
             ),
           ),
+          _filters(),
           Expanded(child: _list(controller)),
         ],
       ),
@@ -192,6 +210,22 @@ class _SubmissionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final (icon, tint) = switch (item.status) {
+      SessionStatus.pending => (
+        Icons.schedule_rounded,
+        dark ? const Color(0xffffd298) : const Color(0xff8a4a04),
+      ),
+      SessionStatus.reviewing => (
+        Icons.manage_search_rounded,
+        dark ? const Color(0xffb9c4ff) : const Color(0xff444ba0),
+      ),
+      SessionStatus.resolved => (
+        Icons.fact_check_outlined,
+        dark ? const Color(0xff96e4ff) : const Color(0xff005d8b),
+      ),
+      _ => (Icons.help_outline, Theme.of(context).colorScheme.outline),
+    };
     final meta = [
       if (item.subjectLabel.isNotEmpty)
         item.subjectCode.isEmpty ? item.subjectName : item.subjectCode,
@@ -207,26 +241,45 @@ class _SubmissionCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              SizedBox(
-                width: 30,
-                child: Text(
-                  ordinal.toString(),
-                  style: text.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+              Container(
+                width: 44,
+                height: 46,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: .09),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: tint.withValues(alpha: .25)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: tint, size: 19),
+                    Text(
+                      ordinal.toString().padLeft(2, '0'),
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        color: tint,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       item.title.isEmpty ? 'Bộ câu hỏi không tên' : item.title,
-                      style: text.titleMedium,
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 5),
                     Tooltip(
                       message: [
                         item.subjectLabel,
@@ -234,7 +287,13 @@ class _SubmissionCard extends StatelessWidget {
                         if (item.createdAt != null)
                           qbFormatDate(item.createdAt),
                       ].join(' · '),
-                      child: Text(meta, style: text.bodySmall),
+                      child: Text(
+                        meta,
+                        style: text.bodySmall?.copyWith(
+                          color: tint,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                     ),
                     if (item.approvedCount != null)
                       Text(

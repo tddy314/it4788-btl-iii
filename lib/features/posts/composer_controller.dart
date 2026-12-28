@@ -150,13 +150,6 @@ class ComposerController extends ChangeNotifier {
           );
         }
         final picked = await mediaService.inspect(file, userId);
-        if (picked.type != 'IMAGE') {
-          await mediaService.removeLocal(picked, userId);
-          throw const AppFailure(
-            FailureKind.rejected,
-            'Bài viết cá nhân chỉ nhận ảnh tĩnh. Video bài giảng vẫn xem được trên bảng tin.',
-          );
-        }
         if (!active) {
           await mediaService.removeLocal(picked, userId);
           break;
@@ -216,17 +209,12 @@ class ComposerController extends ChangeNotifier {
     final invalid = Validators.maxWords(content, 500);
     if (invalid != null ||
         (content.trim().isEmpty && retained.isEmpty && attachments.isEmpty)) {
-      message = invalid ?? 'Nhập nội dung hoặc chọn ảnh cho bài viết.';
+      message = invalid ?? 'Nhập nội dung hoặc chọn ảnh, video cho bài viết.';
       emit();
       return null;
     }
     if (attachments.any((e) => e.uncertain)) {
       message = 'Có tệp tải lên chưa rõ kết quả. Gỡ tệp đó và chọn lại nếu muốn tải lại.';
-      emit();
-      return null;
-    }
-    if (attachments.any((e) => e.type != 'IMAGE')) {
-      message = 'Bản nháp cũ có video. Nội dung vẫn được giữ; hãy gỡ video trước khi đăng bài theo yêu cầu mới.';
       emit();
       return null;
     }

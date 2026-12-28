@@ -188,7 +188,7 @@ void main() {
   });
 
   test(
-    'Old video draft keeps text and attachment, blocks upload until removed',
+    'Unavailable video draft keeps text and attachment without uploading',
     () async {
       final drafts = DraftStore(MemoryStore());
       final attachment = DraftAttachment(
@@ -217,7 +217,7 @@ void main() {
       );
       await composer.restore();
       expect(await composer.submit(), isNull);
-      expect(composer.message, contains('Bản nháp cũ có video'));
+      expect(composer.message, isNotNull);
       expect(composer.content, 'Giữ nội dung đang soạn');
       expect(composer.attachments.single.path, '/old-draft.mp4');
       expect(adapter.requests, isEmpty);

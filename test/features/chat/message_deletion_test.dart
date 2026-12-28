@@ -97,6 +97,33 @@ void main() {
       c.dispose();
     },
   );
+  test('GIPHY uses HTTPS and rejects lookalike domains', () {
+    expect(isGiphyUrl('https://media2.giphy.com/media/id/200.gif?x=1'), isTrue);
+    expect(isGiphyUrl('https://media.giphy.com.example.org/200.gif'), isFalse);
+    expect(isGiphyUrl('file:///local.gif'), isFalse);
+  });
+  for (final scope in MessageDeleteScope.values) {
+    test('Latest message preview follows ${scope.name}', () async {
+      final preview = PreviewRepository();
+      final list = ConversationsController(repository: preview, userId: '7');
+      await list.initialize();
+      final r = DeleteRepository();
+      final c = controller(r);
+      await c.initialize();
+      r.stomp.emit(message(10, content: 'Trước đó'));
+      r.stomp.emit({...message(11), 'created_at': '2026-11-17T12:01:00Z'});
+      await c.deleteMessage(
+        c.messages.firstWhere((m) => m.messageId == '11'),
+        scope,
+      );
+      expect(
+        list.items.single.lastMessageContent,
+        scope == MessageDeleteScope.me ? 'Trước đó' : 'Bạn đã xóa một tin nhắn',
+      );
+      c.dispose();
+      list.dispose();
+    });
+  }
   test('GIF retains its media type across private cache restore', () {
     final gif = ChatMessage.fromJson({
       ...message(14),

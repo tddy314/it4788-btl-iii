@@ -18,8 +18,7 @@ class AppDependencies {
     required this.drafts,
     AppearanceController? appearance,
   }) : mediaUpload = MediaUploadService(api),
-       appearance =
-           appearance ?? AppearanceController.preferences();
+       appearance = appearance ?? AppearanceController.preferences();
   final AppearanceController appearance;
   final AppConfig config;
   final SessionStore session;
@@ -35,10 +34,12 @@ class AppDependencies {
     final session = SessionStore(secureStorage);
     final connection = DeviceConnectionMonitor();
     try {
-      await session.restore();
-      await connection.start();
       final appearance = AppearanceController(PreferencesKeyValueStore());
-      await appearance.restore();
+      await Future.wait([
+        session.restore(),
+        connection.start(),
+        appearance.restore(),
+      ]);
       final api = ApiClient(
         config: config,
         session: session,

@@ -214,7 +214,19 @@ class _PracticeCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: const Icon(Icons.quiz_outlined),
+        leading: Container(
+          width: 42,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(
+            Icons.layers_outlined,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+        titleTextStyle: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         title: Text(
           item.title.isEmpty ? 'Bộ câu hỏi không tên' : item.title,
           maxLines: 2,

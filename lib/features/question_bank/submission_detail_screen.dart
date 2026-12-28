@@ -427,11 +427,21 @@ class _QuestionCard extends StatelessWidget {
                           : Icons.radio_button_unchecked,
                       size: 20,
                       color: option.isCorrect == true
-                          ? scheme.primary
+                          ? answerGreen(context)
                           : scheme.outline,
                     ),
                     const SizedBox(width: 8),
-                    Expanded(child: Text('${option.key}. ${option.text}')),
+                    Expanded(
+                      child: Text(
+                        '${option.key}. ${option.text}',
+                        style: option.isCorrect == true
+                            ? TextStyle(
+                                color: answerGreen(context),
+                                fontWeight: FontWeight.w600,
+                              )
+                            : null,
+                      ),
+                    ),
                   ],
                 ),
               ),

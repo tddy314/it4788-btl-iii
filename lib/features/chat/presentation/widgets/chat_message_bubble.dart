@@ -12,6 +12,7 @@ class ChatMessageBubble extends StatelessWidget {
     required this.currentUserId,
     required this.onRetry,
     this.showAvatar = true,
+    this.gallery,
     this.showTime = true,
     this.showStatus = true,
     this.groupedWithOlder = false,
@@ -21,6 +22,7 @@ class ChatMessageBubble extends StatelessWidget {
   final ChatMessage message;
   final String currentUserId;
   final VoidCallback onRetry;
+  final List<String> Function()? gallery;
   final bool showAvatar, showTime, showStatus;
   final bool groupedWithOlder, groupedWithNewer;
 
@@ -31,29 +33,45 @@ class ChatMessageBubble extends StatelessWidget {
     return '$hour:$minute';
   }
 
-  void _showFullScreenImage(BuildContext context, String url, bool isLocal) {
+  void _showFullScreenImage(BuildContext context, String url) {
+    final urls = gallery?.call() ?? [url];
+    if (!urls.contains(url)) return;
+    final pages = PageController(
+      initialPage: urls.indexOf(url).clamp(0, urls.length),
+    );
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog.fullscreen(
         backgroundColor: Theme.of(context).colorScheme.surface,
         child: Stack(
           children: [
-            Center(
-              child: InteractiveViewer(
-                minScale: 0.5,
-                maxScale: 4.0,
-                child: isLocal
-                    ? Image.file(
-                        File(url),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => Icon(
-                          Icons.broken_image,
-                          size: 64,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      )
-                    : AppNetworkImage(url: url, fit: BoxFit.contain),
-              ),
+            PageView.builder(
+              controller: pages,
+              itemCount: urls.length,
+              itemBuilder: (context, index) {
+                final url = urls[index];
+                final isLocal =
+                    !url.startsWith('https://') && !url.startsWith('http://');
+                return Center(
+                  child: InteractiveViewer(
+                    minScale: 1,
+                    maxScale: 4.0,
+                    child: isLocal
+                        ? Image.file(
+                            File(url),
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => Icon(
+                              Icons.broken_image,
+                              size: 64,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          )
+                        : AppNetworkImage(url: url, fit: BoxFit.contain),
+                  ),
+                );
+              },
             ),
             Positioned(
               top: 40,
@@ -71,7 +89,7 @@ class ChatMessageBubble extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ).whenComplete(pages.dispose);
   }
 
   @override
@@ -82,9 +100,27 @@ class ChatMessageBubble extends StatelessWidget {
         alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Text(
-            isMine ? 'Bạn đã xóa một tin nhắn' : 'Tin nhắn đã được thu hồi.',
-            style: Theme.of(context).textTheme.bodySmall,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!isMine) ...[
+                AppAvatar(
+                  imageUrl: message.avatarUrl,
+                  name: message.senderName,
+                  size: 28,
+                ),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  isMine
+                      ? 'Bạn đã xóa một tin nhắn'
+                      : 'Tin nhắn đã được thu hồi.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              if (showTime) Text(' ${_formatTime(message.createdAt)}'),
+            ],
           ),
         ),
       );
@@ -210,7 +246,7 @@ class ChatMessageBubble extends StatelessWidget {
     return GestureDetector(
       onTap: () {
         if (mediaUrl.isNotEmpty) {
-          _showFullScreenImage(context, mediaUrl, isLocal);
+          _showFullScreenImage(context, mediaUrl);
         }
       },
       child: ClipRRect(

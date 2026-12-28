@@ -12,6 +12,18 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let deviceChannel = FlutterMethodChannel(
+      name: "sqb.device",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    deviceChannel.setMethodCallHandler { call, result in
+      guard call.method == "info" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let device = UIDevice.current
+      result(["model": device.model, "os": device.systemVersion])
+    }
     let documents = FlutterMethodChannel(
       name: "sqb.lecturer_documents",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
