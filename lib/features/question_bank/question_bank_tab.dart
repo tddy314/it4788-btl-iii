@@ -10,11 +10,13 @@ import 'practice_catalog_view.dart';
 
 /// Nội dung tab "Ngân hàng": đề xuất, luyện tập và video bài giảng.
 class QuestionBankTab extends StatelessWidget {
-  const QuestionBankTab({super.key});
+  const QuestionBankTab({super.key, this.openCatalog = false});
+  final bool openCatalog;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 3,
+    initialIndex: openCatalog ? 1 : 0,
     child: Column(
       children: [
         Material(

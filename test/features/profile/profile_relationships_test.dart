@@ -1023,6 +1023,14 @@ void main() {
   testWidgets(
     'Editor persists account-scoped draft on leave and keeps input when save fails',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 600);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetViewInsets();
+        tester.view.resetDevicePixelRatio();
+      });
       await tester.pumpWidget(
         host(
           EditProfileScreen(
@@ -1031,6 +1039,13 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(find.text('Lưu hồ sơ')).dy,
+        lessThanOrEqualTo(340),
+      );
+      tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(find.text('05-08-2004'), findsOneWidget);
       expect(find.text('Hồ Chí Minh'), findsOneWidget);

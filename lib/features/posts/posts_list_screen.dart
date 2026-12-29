@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -94,7 +96,7 @@ class _PostsListScreenState extends State<PostsListScreen>
             ),
       body: c == null
           ? const AppLoadingState()
-          : RefreshIndicator.noSpinner(
+          : SqbRefresh(
               onRefresh: c.refresh,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),

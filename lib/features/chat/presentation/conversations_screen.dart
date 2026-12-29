@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import '../../../app/reconnect.dart';
 import '../../../core/widgets/app_glass_surface.dart';
 
@@ -334,7 +336,7 @@ class _ConversationsScreenState extends State<ConversationsScreen>
 
     if (items.isEmpty) {
       if (controller.hasNext) {
-        return RefreshIndicator.noSpinner(
+        return SqbRefresh(
           onRefresh: controller.refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -357,7 +359,7 @@ class _ConversationsScreenState extends State<ConversationsScreen>
       }
       if (hasFriends) {
         final theme = Theme.of(context);
-        return RefreshIndicator.noSpinner(
+        return SqbRefresh(
           onRefresh: controller.refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -396,7 +398,7 @@ class _ConversationsScreenState extends State<ConversationsScreen>
       );
     }
 
-    return RefreshIndicator.noSpinner(
+    return SqbRefresh(
       onRefresh: controller.refresh,
       child: ListView.separated(
         controller: _scrollController,

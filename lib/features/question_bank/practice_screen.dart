@@ -1,3 +1,6 @@
+import 'rating_stars.dart';
+
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -235,7 +238,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   (q) => q.answered || _states[q.questionId]?.result != null,
                 )
                 .length;
-            return RefreshIndicator.noSpinner(
+            return SqbRefresh(
               onRefresh: _reload,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -351,7 +354,19 @@ class _PracticeScreenState extends State<PracticeScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(question.content),
+            LinearProgressIndicator(
+              value: total > 0 ? (index + 1) / total : 0,
+              minHeight: 4,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              question.content,
+              style: text.titleMedium?.copyWith(
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             QbImageGrid(urls: question.imageUrls),
             const SizedBox(height: 8),
             for (final option in question.options)
@@ -422,7 +437,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
               children: [
                 TextButton.icon(
                   onPressed: () => _rate(question),
-                  icon: const Icon(Icons.star_outline),
+                  icon: Icon(
+                    rating == null
+                        ? Icons.star_outline_rounded
+                        : Icons.star_rounded,
+                    color: ratingGold,
+                  ),
                   label: Text(
                     rating == null ? 'Đánh giá' : 'Đánh giá của bạn: $rating/4',
                   ),
@@ -449,7 +469,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                     QuestionBankRoutes.statistics,
                     arguments: question.questionId,
                   ),
-                  icon: const Icon(Icons.bar_chart),
+                  icon: const Icon(Icons.insights_rounded),
                   label: const Text('Thống kê'),
                 ),
               ],
@@ -592,6 +612,30 @@ class _RatingSheetState extends State<_RatingSheet> {
             const SizedBox(height: 4),
             const Text('Thang điểm từ 0 (rất kém) đến 4 (rất tốt).'),
             const SizedBox(height: 12),
+            Center(
+              child: Wrap(
+                children: [
+                  for (int v = 1; v <= 4; v++)
+                    IconButton(
+                      tooltip: '$v sao',
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _rating = v;
+                              _error = null;
+                            }),
+                      icon: Icon(
+                        (_rating ?? 0) >= v
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        color: ratingGold,
+                        size: 34,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -599,6 +643,7 @@ class _RatingSheetState extends State<_RatingSheet> {
                 for (var v = 0; v <= 4; v++)
                   ChoiceChip(
                     label: Text('$v · ${_labels[v]}'),
+                    selectedColor: ratingGold.withValues(alpha: .22),
                     selected: _rating == v,
                     onSelected: _busy
                         ? null

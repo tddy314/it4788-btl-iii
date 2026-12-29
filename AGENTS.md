@@ -9,13 +9,15 @@
 
 ## 1. Phạm vi đã chốt với nhóm
 
+- **Điều hướng và giao diện 29/12/2026.** Thông báo QUESTION mở danh mục qua AcademicWorkspace theo vai trò, không dùng ID câu hỏi làm mã phiên. SESSION và QUESTION_SESSION kiểm tra vai trò trước khi chọn giao diện và kiểm tra quyền phiên giảng viên. Giữ menu ảnh chat chỉ có thư viện và camera, GIF dùng nút riêng. Các số phản hồi đi kèm biểu tượng bình luận. Dùng SqbRefresh cho danh sách kéo tải lại, thông báo thành công hồ sơ/quan hệ tự ẩn, KeyboardAction cho nút chính khi bàn phím mở. Luyện tập có phân phối lượt chọn và thang sao vàng 0–4, không tự tính kết quả đúng thay server.
+
 - **Hồ sơ và phản hồi 29/12/2026.** Ngày sinh chọn trên lịch và hiển thị dd-MM-yyyy, API và nháp giữ yyyy-MM-dd. Múi giờ chọn theo tên địa phương, lưu mã IANA. Khôi phục nháp âm thầm. Khi PUT hồ sơ chưa rõ kết quả, GET users/me một lần để đối chiếu trường đã sửa, không tự gửi lại PUT. Số phản hồi ở bản xem trước lấy từ reply_count của chính bình luận đó. Chỉ hiển thị danh sách người thả cảm xúc khi có API hỗ trợ.
 
 - **Video 29/12/2026.** Ngân hàng của sinh viên và giảng viên có mục Video bài giảng dùng chung GET video-posts, giữ trạng thái khi đổi mục. Video đính kèm bài viết dài 1–10 giây, đầu ra MP4 tối đa 10 MiB. Android giữ MP4 H.264 với âm thanh AAC hoặc không âm thanh khi đã đạt giới hạn, dùng Media3 chuyển tệp khác nếu thiết bị hỗ trợ. Giữ nguyên tệp nguồn và chỉ dọn tệp tạm do ứng dụng xuất. iOS dùng AVFoundation khi cần chuyển định dạng.
 
 - **29/12/2026.** Chat vuốt phải hoặc nhấn giữ để trả lời tin có ID thật trong cùng hội thoại, gửi reply_to_message_id qua STOMP. Không giữ trích dẫn riêng tư trong cache, ẩn khi unavailable, thu hồi hoặc xóa. Tin thu hồi có bong bóng. Vuốt lên ở cuối chat hoặc trên ô nhập để mở bàn phím, vuốt xuống để ẩn. Ảnh có X trắng nền tròn đen và vuốt xuống để thoát khi không phóng to. Huy hiệu lỗi ảnh dùng biểu tượng huy chương.
-- Bài viết cho LIKE, LOVE, WOW khi nhấn giữ. Chạm để thích hoặc gỡ cảm xúc đã chọn. Không react tin nhắn hay bình luận. Chạm ngoài ô soạn bài để ẩn bàn phím. iPhone có thể chuyển MOV và M4V sang MP4 trước khi kiểm tra giới hạn video ngắn.
-- Xóa thiết bị khác đang hoạt động phải có xác nhận bao gồm đăng xuất, đọc lại trạng thái đã ngừng hoạt động trước DELETE và xác minh kết quả. Chỉ theo dõi thiết bị của phiên native đang dùng qua GET devices khi mở lại và mỗi 30 giây lúc hoạt động. Không xóa phiên chỉ vì lỗi mạng hoặc dữ liệu mơ hồ.
+- Bài viết cho LIKE, LOVE, WOW khi nhấn giữ. Hiển thị số theo loại khi có reaction_counts, không gọi POST để dò số. Chạm để thích hoặc gỡ cảm xúc đã chọn. Không react tin nhắn hay bình luận. Chạm ngoài ô soạn bài để ẩn bàn phím. iPhone có thể chuyển MOV và M4V sang MP4 trước khi kiểm tra giới hạn video ngắn.
+- Xóa thiết bị khác đang hoạt động phải có xác nhận bao gồm đăng xuất, đọc lại trạng thái đã ngừng hoạt động trước DELETE và xác minh kết quả. Chỉ theo dõi thiết bị của phiên native đang dùng qua GET devices khi mở lại và mỗi 3 giây lúc hoạt động. Không xóa phiên chỉ vì lỗi mạng hoặc dữ liệu mơ hồ.
 
 - **28/12/2026, cập nhật cuối ngày.** Ngân hàng dùng nền màu đặc cho tổng phiên và nút đề xuất, màu và biểu tượng phân biệt trạng thái, giữ bộ lọc chung. Hồ sơ khác hiện trực tiếp bài viết được phép đọc. Thành công quan hệ tự ẩn sau 2 giây. Giữ vị trí ô nhập khi kiểm tra chặn. Khi đang bị chặn và ở chat đang hoạt động, đọc lại sau mỗi 8 giây. Chỉ hiện một cảnh báo offline. Xem trước tin thu hồi theo ID và xác nhận, xóa ME lùi về tin còn hiển thị. Không đoán người thu hồi từ nội dung.
 

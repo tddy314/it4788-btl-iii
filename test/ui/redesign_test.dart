@@ -649,6 +649,11 @@ void main() {
         ),
       ),
     );
+    expect(find.byType(FilledButton), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.byType(FilledButton)).dy,
+      lessThanOrEqualTo(380),
+    );
     await tester.ensureVisible(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

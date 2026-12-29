@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'game_art.dart';
 
 import 'package:flutter/material.dart';
@@ -124,7 +126,7 @@ class _RecordState extends State<GameRecords> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator.noSpinner(
+  Widget build(BuildContext context) => SqbRefresh(
     onRefresh: _load,
     child: ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),

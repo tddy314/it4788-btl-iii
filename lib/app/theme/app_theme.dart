@@ -253,7 +253,13 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: ink,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        contentTextStyle: base.textTheme.bodyMedium?.copyWith(
+          color: isDark ? Colors.black : Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+        insetPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        elevation: 5,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       ),
       popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
 import '../../core/widgets/app_network_image.dart';
+import 'post_comment_icon.dart';
 import 'paged_controller.dart';
 import 'post_models.dart';
 import 'posts_repository.dart';
@@ -107,10 +108,20 @@ class _CommentPreviewState extends State<CommentPreview> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        '${comment.replyCount} phản hồi',
-                        key: ValueKey('preview-replies-${comment.id}'),
-                        style: Theme.of(context).textTheme.labelMedium,
+                      Semantics(
+                        label: 'Số lượt trả lời: ${comment.replyCount}',
+                        excludeSemantics: true,
+                        child: Row(
+                          key: ValueKey('preview-replies-${comment.id}'),
+                          children: [
+                            const PostCommentIcon(size: 20),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${comment.replyCount}',
+                              style: Theme.of(context).textTheme.labelMedium,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

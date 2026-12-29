@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../badges/badges_screen.dart';
 import '../../../profile/profile_models.dart';
-import '../../../question_bank/question_bank_tab.dart';
+import '../../../lecturer/academic_workspace.dart';
 import '../../models/notification_item.dart';
 import 'session_notification_screen.dart';
 import '../../../question_bank/submission_detail_screen.dart';
@@ -90,11 +90,19 @@ class NotificationDeepLinkHandler {
           await navigator.push(
             MaterialPageRoute<void>(
               builder: (_) => _NotificationPage(
-                child: item.isSupplemental
-                    ? SubmissionDetailScreen(sessionId: int.parse(target.id))
-                    : SessionNotificationScreen(
-                        sessionId: int.parse(target.id),
-                      ),
+                child: Scaffold(
+                  body: AcademicWorkspace(
+                    sessionBuilder: (lecturer) {
+                      final id = int.parse(target.id);
+                      if (lecturer) {
+                        return LecturerSessionNotificationScreen(sessionId: id);
+                      }
+                      return item.isSupplemental
+                          ? SubmissionDetailScreen(sessionId: id)
+                          : SessionNotificationScreen(sessionId: id);
+                    },
+                  ),
+                ),
               ),
             ),
           );
@@ -103,12 +111,11 @@ class NotificationDeepLinkHandler {
         case 'USER':
           await navigator.pushNamed(ProfileRoutes.user, arguments: target.id);
         case 'QUESTION':
-          // The server exposes questions through practice sessions, not GET by ID.
+          // A question ID alone only permits navigation to the catalog.
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text(
-                'Mở bộ câu hỏi liên quan trong Ngân hàng câu hỏi để xem nội dung này.',
-              ),
+              duration: Duration(seconds: 2),
+              content: Text('Chọn bộ câu hỏi để xem nội dung liên quan.'),
             ),
           );
           await navigator.push(
@@ -116,7 +123,7 @@ class NotificationDeepLinkHandler {
               builder: (_) => _NotificationPage(
                 child: Scaffold(
                   appBar: AppBar(title: const Text('Ngân hàng')),
-                  body: const QuestionBankTab(),
+                  body: const AcademicWorkspace(openCatalog: true),
                 ),
               ),
             ),

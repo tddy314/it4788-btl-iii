@@ -33,11 +33,11 @@ class DeviceSessionCheck with WidgetsBindingObserver {
     _timer?.cancel();
     if (_disposed ||
         api.session.tokens?.nativeAuth != true ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) {
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
     _timer = Timer.periodic(
-      const Duration(seconds: 30),
+      const Duration(seconds: 3),
       (_) => unawaited(check()),
     );
     unawaited(check());

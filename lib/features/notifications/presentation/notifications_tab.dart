@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import '../../../core/widgets/app_glass_surface.dart';
 import '../../../core/widgets/app_filter_chip.dart';
 
@@ -225,7 +227,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
           'Chưa có thông báo liên quan đến ngân hàng câu hỏi.',
         NotificationFilter.all => 'Bạn sẽ nhận được thông báo khi có bạn bè tương tác hoặc kết quả duyệt câu hỏi.',
       };
-      return RefreshIndicator.noSpinner(
+      return SqbRefresh(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -248,7 +250,7 @@ class _NotificationsTabState extends State<NotificationsTab> {
       );
     }
 
-    return RefreshIndicator.noSpinner(
+    return SqbRefresh(
       onRefresh: _refresh,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(vertical: 8),

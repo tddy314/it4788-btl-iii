@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -127,7 +129,7 @@ class _ProfileContentScreenState extends State<_ProfileContentSummaryScreen> {
               onRetry: () => _list.load(),
             );
           }
-          return RefreshIndicator.noSpinner(
+          return SqbRefresh(
             onRefresh: () => _list.load(),
             child: ListView(
               padding: const EdgeInsets.all(16),

@@ -1,3 +1,5 @@
+import 'rating_stars.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -50,6 +52,10 @@ class _QuestionRatingsScreenState extends State<QuestionRatingsScreen> {
           return Card(
             margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: 10,
+                horizontal: 16,
+              ),
               leading: AppAvatar(name: item.reviewerName, size: 40),
               title: Text(
                 item.reviewerName.isEmpty
@@ -59,6 +65,11 @@ class _QuestionRatingsScreenState extends State<QuestionRatingsScreen> {
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (rating != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: RatingStars(rating),
+                    ),
                   Text(
                     [
                       if (rating != null) 'Đánh giá ${_score(rating)}/4',

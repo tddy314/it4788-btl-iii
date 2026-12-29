@@ -51,7 +51,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   SocialRepository? _social;
   late ProfileController _controller;
   int _revision = 0;
-  Timer? _noticeTimeout;
+
   String? _message;
 
   @override
@@ -112,13 +112,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         unblockedUserId: action == SocialAction.unblock ? _controller.id : null,
       );
       if (mounted && _social!.lease.active && done) {
-        _noticeTimeout?.cancel();
-        setState(() => _message = 'Thành công');
-        _noticeTimeout = Timer(const Duration(seconds: 2), () {
-          if (mounted && _message == 'Thành công') {
-            setState(() => _message = null);
-          }
-        });
+        _success('Thành công');
       }
     } catch (error) {
       if (mounted && _social!.lease.active) {
@@ -127,6 +121,10 @@ class _ProfileScreenState extends State<ProfileScreen>
     }
   }
 
+  void _success(String text) {
+    setState(() => _message = null);
+    showSocialSuccess(context,text);
+  }
   Future<void> _edit() async {
     if (!_controller.writable || widget.changes.busy) return;
     final changed = await Navigator.push<bool>(
@@ -139,7 +137,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       ),
     );
     if (mounted && changed == true) {
-      setState(() => _message = 'Đã lưu hồ sơ.');
+      _success('Đã lưu hồ sơ.');
     }
   }
 
@@ -153,7 +151,6 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   @override
   void dispose() {
-    _noticeTimeout?.cancel();
     widget.changes.removeListener(_changed);
     _controller.dispose();
     _social?.dispose();

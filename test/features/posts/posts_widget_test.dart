@@ -685,7 +685,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Phản hồi mới nhất'), findsOneWidget);
-      expect(find.text('7 phản hồi'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('preview-replies-103')),
+          matching: find.text('7'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Phản hồi cũ gửi kèm'), findsNothing);
       final previewRequest = adapter.requests.singleWhere(
         (r) => r.queryParameters['parent_comment_id'] == 101,
@@ -1360,7 +1366,11 @@ void main() {
       Post? saved;
       adapter.respond = (r) async => r.method == 'GET'
           ? response(200, postJson())
-          : response(200, {'my_reaction': type, 'total_count': 3});
+          : response(200, {
+              'my_reaction': type,
+              'total_count': 3,
+              'reaction_counts': {'LIKE': 1, 'LOVE': 1, 'WOW': 1},
+            });
       await tester.pumpWidget(likeCard(changed: (p) => saved = p));
       await tester.longPress(find.byTooltip('Thích'));
       await tester.pumpAndSettle();
@@ -1374,6 +1384,8 @@ void main() {
         type,
       );
       expect(saved?.reaction, type);
+      expect(saved?.reactionCounts['WOW'], 1);
+      expect(find.text('👍  1'), findsOneWidget);
     });
   }
   testWidgets(
@@ -1832,7 +1844,13 @@ void main() {
     'Reporting offline does not send or leave a false unknown-result lock',
     (tester) async {
       connection.change(ConnectionStatus.offline);
-      await tester.pumpWidget(host(const ReportPostScreen(postId: 10)));
+      await tester.pumpWidget(
+        host(const ReportPostScreen(postId: 10), keyboard: 260),
+      );
+      expect(
+        tester.getBottomLeft(find.text('Gửi báo cáo')).dy,
+        lessThanOrEqualTo(340),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Gửi báo cáo'));
       await tester.pumpAndSettle();

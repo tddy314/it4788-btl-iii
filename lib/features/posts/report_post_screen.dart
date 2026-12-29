@@ -1,3 +1,5 @@
+import '../../core/widgets/keyboard_action.dart';
+
 import 'package:it4788_btl/core/widgets/sqb_select.dart';
 
 import 'dart:async';
@@ -129,7 +131,16 @@ class _ReportPostScreenState extends State<ReportPostScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Báo cáo bài viết')),
+    bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+        ? KeyboardAction(
+            child: FilledButton(
+              onPressed: !_ready || _busy || _uncertain ? null : _send,
+              child: Text(_busy ? 'Đang gửi…' : 'Gửi báo cáo'),
+            ),
+          )
+        : null,
     body: ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(16),
       children: [
         SqbSelect<String>(
@@ -171,10 +182,11 @@ class _ReportPostScreenState extends State<ReportPostScreen> {
             ),
           ),
         const SizedBox(height: 16),
-        FilledButton(
-          onPressed: !_ready || _busy || _uncertain ? null : _send,
-          child: Text(_busy ? 'Đang gửi…' : 'Gửi báo cáo'),
-        ),
+        if (MediaQuery.viewInsetsOf(context).bottom == 0)
+          FilledButton(
+            onPressed: !_ready || _busy || _uncertain ? null : _send,
+            child: Text(_busy ? 'Đang gửi…' : 'Gửi báo cáo'),
+          ),
       ],
     ),
   );

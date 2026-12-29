@@ -350,7 +350,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
   Future<void> _pickAndSendImage() async {
     if (_controller?.canCompose != true) return;
-    final source = await showModalBottomSheet<Object>(
+    final source = await showModalBottomSheet<ImageSource>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -362,11 +362,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
               leading: const Icon(Icons.photo_library_rounded),
               title: const Text('Chọn ảnh từ thư viện'),
               onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
-            ),
-            ListTile(
-              leading: const Icon(Icons.gif_box_outlined),
-              title: const Text('GIF từ GIPHY'),
-              onTap: () => Navigator.pop(ctx, 'gif'),
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt_rounded),
@@ -381,10 +376,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     if (source == null || !mounted) return;
 
     try {
-      if (source == 'gif') {
-        await _pickGif();
-        return;
-      }
       final picker = ImagePicker();
       final files = source == ImageSource.gallery
           ? await picker.pickMultiImage(requestFullMetadata: false)

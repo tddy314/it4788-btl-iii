@@ -1,3 +1,7 @@
+import 'package:it4788_btl/features/relationships/social_scope.dart';
+import 'package:it4788_btl/features/relationships/social_state.dart';
+import 'package:it4788_btl/features/notifications/models/notification_item.dart';
+import 'package:it4788_btl/features/notifications/presentation/widgets/notification_deep_link_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it4788_btl/app/app_scope.dart';
@@ -20,6 +24,64 @@ void main() {
       home: LecturerSessionNotificationScreen(sessionId: 12),
     ),
   );
+  for (final target in ['QUESTION', 'SESSION']) {
+    testWidgets('Lecturer $target notice never opens student submissions', (
+      tester,
+    ) async {
+      final social = SocialChanges(h.session);
+      addTearDown(social.dispose);
+      h.adapter.json('GET', 'users/me', {'user_id': 7, 'role': 'LECTURER'});
+      h.adapter.json('GET', 'subjects', []);
+      h.adapter.json('GET', 'sessions/practice-catalog', page([]));
+      h.adapter.json(
+        'GET',
+        'lecturer/sessions/12',
+        detail(state: 'RESOLVED', status: 'APPROVED'),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          dependencies: h.dependencies,
+          child: SocialScope(
+            changes: social,
+            child: const MaterialApp(home: Scaffold(body: Text('Open'))),
+          ),
+        ),
+      );
+      final done = NotificationDeepLinkHandler.handleTap(
+        tester.element(find.text('Open')),
+        NotificationItem(
+          notificationId: '88',
+          type: 'QUESTION_APPROVED',
+          title: '',
+          body: '',
+          createdAt: DateTime(2026),
+          target: NotificationTarget(type: target, id: '12'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Đề xuất của tôi'), findsNothing);
+      expect(h.adapter.called('GET', 'sessions/my-submissions'), isEmpty);
+      expect(h.adapter.called('GET', 'sessions/my-submissions/12'), isEmpty);
+      expect(
+        find.text(
+          target == 'QUESTION'
+              ? 'Không gian giảng viên'
+              : 'Phiên đã chốt · Chỉ xem',
+        ),
+        findsOneWidget,
+      );
+      if (target == 'QUESTION') {
+        expect(
+          h.adapter.called('GET', 'sessions/practice-catalog'),
+          isNotEmpty,
+        );
+      }
+      Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+      await tester.pumpAndSettle();
+      await done;
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
   testWidgets(
     'A cached lecturer notice cannot open review tools for a student',
     (tester) async {

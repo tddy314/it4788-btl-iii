@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -113,7 +115,7 @@ class _MyClassesScreenState extends State<MyClassesScreen>
                     onRetry: _controller.load,
                   );
           }
-          return RefreshIndicator.noSpinner(
+          return SqbRefresh(
             onRefresh: _controller.load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),

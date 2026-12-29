@@ -1,3 +1,4 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
 import 'package:it4788_btl/core/widgets/sqb_select.dart';
 
 import 'dart:async';
@@ -759,7 +760,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
               builder: (context, bounds) => Column(
                 children: [
                   Expanded(
-                    child: RefreshIndicator.noSpinner(
+                    child: SqbRefresh(
                       onRefresh: _refresh,
                       child: ListView(
                         controller: widget.scrollController,

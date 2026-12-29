@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -116,7 +118,7 @@ class _FriendFinderScreenState extends State<FriendFinderScreen> {
         onRetry: controller.refresh,
       );
     }
-    return RefreshIndicator.noSpinner(
+    return SqbRefresh(
       onRefresh: controller.refresh,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),

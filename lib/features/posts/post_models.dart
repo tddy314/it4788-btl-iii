@@ -122,6 +122,7 @@ class Post {
     this.reactCount = 0,
     this.commentCount = 0,
     this.reaction,
+    this.reactionCounts = const {},
     this.createdAt,
     this.updatedAt,
     this.subject = '',
@@ -132,6 +133,7 @@ class Post {
   final String content, type, visibility, subject, lecturerNote;
   final bool canEditLecturerNote;
   final String? reaction;
+  final Map<String, int> reactionCounts;
   final PostAuthor author;
   final List<PostMedia> media;
   final DateTime? createdAt, updatedAt;
@@ -153,6 +155,7 @@ class Post {
       type: textValue(json['post_type']),
       visibility: textValue(json['visibility']),
       reactCount: count(json['react_count']),
+      reactionCounts: _counts(json['reaction_counts']),
       commentCount: count(json['comment_count']),
       reaction:
           json['my_reaction'] as String? ??
@@ -172,6 +175,7 @@ class Post {
     'post_type': type,
     'visibility': visibility,
     'react_count': reactCount,
+    if (reactionCounts.isNotEmpty) 'reaction_counts': reactionCounts,
     'comment_count': commentCount,
     'my_reaction': reaction,
     'created_at': createdAt?.toIso8601String(),
@@ -184,13 +188,23 @@ class Post {
     ...toJson(),
     'my_reaction': result.mine,
     'react_count': result.total,
+    'reaction_counts': result.counts,
   });
   Post withCommentCount(int total) =>
       Post.fromJson({...toJson(), 'comment_count': total});
 }
 
+Map<String, int> _counts(Object? raw) {
+  if (raw is! Map) return const {};
+  return {
+    for (final type in const ['LIKE', 'LOVE', 'WOW'])
+      if (raw[type] case final int n when n >= 0) type: n,
+  };
+}
+
 class Reaction {
-  const Reaction(this.mine, this.total);
+  const Reaction(this.mine, this.total, [this.counts = const {}]);
+  final Map<String, int> counts;
   final String? mine;
   final int total;
   factory Reaction.fromJson(Object? value) {
@@ -198,7 +212,11 @@ class Reaction {
     if (!json.containsKey('my_reaction') || json['total_count'] is! int) {
       throw AppFailure.invalidData;
     }
-    return Reaction(json['my_reaction'] as String?, count(json['total_count']));
+    return Reaction(
+      json['my_reaction'] as String?,
+      count(json['total_count']),
+      _counts(json['reaction_counts']),
+    );
   }
 }
 

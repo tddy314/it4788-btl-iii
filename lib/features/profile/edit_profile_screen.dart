@@ -1,3 +1,5 @@
+import '../../core/widgets/keyboard_action.dart';
+
 import 'package:it4788_btl/core/widgets/sqb_select.dart';
 
 import 'dart:async';
@@ -383,6 +385,16 @@ class _EditProfileScreenState extends State<EditProfileScreen>
     final enabled = !_busy && !_picking && !_uploading && !widget.changes.busy;
     return Scaffold(
       appBar: AppBar(title: const Text('Chỉnh sửa hồ sơ')),
+      bottomNavigationBar:
+          MediaQuery.viewInsetsOf(context).bottom > 0 && !_restoring
+          ? KeyboardAction(
+              child: AppButton(
+                label: 'Lưu hồ sơ',
+                isLoading: _busy,
+                onPressed: enabled ? _save : null,
+              ),
+            )
+          : null,
       body: SafeArea(
         child: _restoring
             ? const AppLoadingState()
@@ -556,11 +568,12 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                     const Text('Đang tải…'),
                   ],
                   const SizedBox(height: 24),
-                  AppButton(
-                    label: 'Lưu hồ sơ',
-                    isLoading: _busy,
-                    onPressed: enabled ? _save : null,
-                  ),
+                  if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                    AppButton(
+                      label: 'Lưu hồ sơ',
+                      isLoading: _busy,
+                      onPressed: enabled ? _save : null,
+                    ),
                   const SizedBox(height: 16),
                   const Text(
                     'Nội dung chỉnh sửa được lưu thành bản nháp riêng trên máy. '

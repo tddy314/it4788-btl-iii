@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -169,7 +171,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
             ),
       body: list == null
           ? const AppLoadingState()
-          : RefreshIndicator.noSpinner(
+          : SqbRefresh(
               onRefresh: () async {
                 await Future.wait<void>([
                   list.refresh(),

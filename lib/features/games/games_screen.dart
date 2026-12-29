@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import '../../core/widgets/app_glass_surface.dart';
 import 'game_art.dart';
 
@@ -496,7 +498,7 @@ class _GamesState extends State<GamesScreen> {
   }
 
   Widget _discover(Widget bar) {
-    return RefreshIndicator.noSpinner(
+    return SqbRefresh(
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),

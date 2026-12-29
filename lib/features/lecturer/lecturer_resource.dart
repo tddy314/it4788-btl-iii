@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -194,7 +196,7 @@ class _LecturerResourceState extends State<LecturerResource> {
           ),
         if (_busy) const AppLoadingLine(),
         Expanded(
-          child: RefreshIndicator.noSpinner(
+          child: SqbRefresh(
             onRefresh: _load,
             child: widget.builder(context, _data, _load),
           ),

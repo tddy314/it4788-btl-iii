@@ -163,39 +163,68 @@ class _PostCardState extends State<PostCard> {
     super.dispose();
   }
 
+  final _reactionAnchor = GlobalKey();
+  static const _reactions = [
+    ('LIKE', 'Thích', '👍'),
+    ('LOVE', 'Yêu thích', '❤️'),
+    ('WOW', 'Wow', '😮'),
+  ];
   Future<void> _chooseReaction() async {
     final id = _post.id;
-    final choice = await showModalBottomSheet<String>(
+    final box = _reactionAnchor.currentContext!.findRenderObject() as RenderBox;
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject() as RenderBox;
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final y = origin.dy > MediaQuery.paddingOf(context).top + 122
+        ? origin.dy - 112
+        : origin.dy + box.size.height;
+    final choice = await showMenu<String>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (type, label, icon, color) in const [
-              ('LIKE', 'Thích', Icons.thumb_up_alt_rounded, Colors.blue),
-              ('LOVE', 'Yêu thích', Icons.favorite_rounded, Colors.red),
-              (
-                'WOW',
-                'Wow',
-                Icons.sentiment_very_satisfied_rounded,
-                Colors.orange,
-              ),
-            ])
-              ListTile(
-                leading: Icon(icon, color: color),
-                title: Text(label),
-                trailing: _post.reaction == type
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(ctx, type),
-              ),
-          ],
-        ),
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(origin.dx, y, 1, 1),
+        Offset.zero & overlay.size,
       ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      menuPadding: EdgeInsets.zero,
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (type, label, emoji) in _reactions)
+                Flexible(
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 6,
+                      ),
+                      backgroundColor: _post.reaction == type
+                          ? Theme.of(context).colorScheme.secondaryContainer
+                          : null,
+                    ),
+                    onPressed: () => Navigator.pop(context, type),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(emoji, style: const TextStyle(fontSize: 28)),
+                        Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
-    if (mounted && _post.id == id && choice != null) {
-      await _like(choice);
-    }
+    if (mounted && _post.id == id && choice != null) await _like(choice);
   }
 
   Future<void> _like([String? choice]) async {
@@ -594,6 +623,23 @@ class _PostCardState extends State<PostCard> {
                           ),
                         ),
                       ),
+                    if (!_busy && _post.reactionCounts.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 6,
+                          children: [
+                            for (final (type, label, emoji) in _reactions)
+                              if (_post.reactionCounts[type] case final int n)
+                                Text(
+                                  '$emoji  $n',
+                                  semanticsLabel: '$label: $n',
+                                  style: theme.textTheme.labelMedium,
+                                ),
+                          ],
+                        ),
+                      ),
                     const SizedBox(height: 2),
                     Wrap(
                       spacing: 8,
@@ -609,6 +655,7 @@ class _PostCardState extends State<PostCard> {
                                 }
                               : 'Thích',
                           child: TextButton.icon(
+                            key: _reactionAnchor,
                             onPressed: _busy ? null : () => _like(),
                             onLongPress: _busy || _reconcile
                                 ? null

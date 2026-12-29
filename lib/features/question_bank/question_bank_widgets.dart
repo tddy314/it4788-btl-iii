@@ -1,3 +1,4 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/photo_viewer.dart';
@@ -213,10 +214,7 @@ class QbPagedList<T> extends StatelessWidget {
           ),
         );
       }
-      return RefreshIndicator.noSpinner(
-        onRefresh: controller.refresh,
-        child: body,
-      );
+      return SqbRefresh(onRefresh: controller.refresh, child: body);
     },
   );
 

@@ -1,3 +1,5 @@
+import '../../core/widgets/keyboard_action.dart';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -72,8 +74,18 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Đổi mật khẩu')),
+    bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+        ? KeyboardAction(
+            child: AppButton(
+              label: 'Lưu mật khẩu',
+              isLoading: _busy,
+              onPressed: _submit,
+            ),
+          )
+        : null,
     body: SafeArea(
       child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(24),
         child: Center(
           child: ConstrainedBox(
@@ -140,11 +152,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  AppButton(
-                    label: 'Lưu mật khẩu',
-                    isLoading: _busy,
-                    onPressed: _submit,
-                  ),
+                  if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                    AppButton(
+                      label: 'Lưu mật khẩu',
+                      isLoading: _busy,
+                      onPressed: _submit,
+                    ),
                 ],
               ),
             ),

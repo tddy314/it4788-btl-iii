@@ -66,3 +66,20 @@ Future<bool> confirmSocialAction(
       ),
     ) ??
     false;
+
+void showSocialSuccess(BuildContext context, String text) {
+  ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 2),
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Color(0xff34b77a)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text)),
+          ],
+        ),
+      ),
+    );
+}

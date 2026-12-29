@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -94,7 +96,7 @@ class _PostSearchScreenState extends State<PostSearchScreen> {
                 ],
               ),
             Expanded(
-              child: RefreshIndicator.noSpinner(
+              child: SqbRefresh(
                 onRefresh: controller.search,
                 child: ListView.builder(
                   controller: _scroll,

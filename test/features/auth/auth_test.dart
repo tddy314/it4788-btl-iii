@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it4788_btl/app/theme/app_theme.dart';
@@ -90,7 +91,10 @@ void main() {
     final request = adapter.requests.single;
     expect(request.path, 'auth/native/login');
     expect(request.data['platform'], 'IOS');
-    expect(request.data['device_id'], await DeviceIdentity(deviceStore).getId());
+    expect(
+      request.data['device_id'],
+      await DeviceIdentity(deviceStore).getId(),
+    );
     expect(session.tokens?.userId, '7');
   });
 
@@ -350,12 +354,27 @@ void main() {
     tester,
   ) async {
     connection.change(ConnectionStatus.offline);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 600);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetViewInsets();
+      tester.view.resetDevicePixelRatio();
+    });
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
         home: ChangePasswordScreen(repository: repository),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(find.text('Lưu mật khẩu')).dy,
+      lessThanOrEqualTo(340),
+    );
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'old');
     await tester.enterText(fields.at(1), 'new');

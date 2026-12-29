@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import '../../app/reconnect.dart';
 import '../games/games_screen.dart';
 
@@ -389,7 +391,7 @@ class _FeedScreenState extends State<FeedScreen>
     final c = _controller;
     if (c == null) return const AppLoadingState();
     final items = c.items.where(_visible).toList();
-    return RefreshIndicator.noSpinner(
+    return SqbRefresh(
       onRefresh: _refresh,
       child: ListView.builder(
         key: const PageStorageKey('home-feed'),

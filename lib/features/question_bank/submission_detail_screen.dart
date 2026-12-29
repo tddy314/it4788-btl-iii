@@ -1,3 +1,5 @@
+import 'package:it4788_btl/core/widgets/sqb_refresh.dart';
+
 import '../games/game_repository.dart';
 import '../games/prediction_screen.dart';
 
@@ -231,7 +233,7 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen>
       );
     }
     final failure = controller.failure;
-    return RefreshIndicator.noSpinner(
+    return SqbRefresh(
       onRefresh: controller.load,
       child: ListView(
         primary: false,

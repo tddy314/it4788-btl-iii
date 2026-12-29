@@ -22,7 +22,13 @@ import 'topics_screen.dart';
 /// Resolve server role for both old sessions and newly logged-in accounts.
 /// No email heuristics or user-selectable privileges.
 class AcademicWorkspace extends StatefulWidget {
-  const AcademicWorkspace({super.key});
+  const AcademicWorkspace({
+    super.key,
+    this.openCatalog = false,
+    this.sessionBuilder,
+  });
+  final bool openCatalog;
+  final Widget Function(bool lecturer)? sessionBuilder;
   @override
   State<AcademicWorkspace> createState() => _AcademicWorkspaceState();
 }
@@ -49,6 +55,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
       _error = null;
     });
     final repo = _repository!;
+    String? cachedRole;
     try {
       final cached = await repo.cache.read(
         userId: repo.lease.userId,
@@ -58,7 +65,10 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
       if (_role == null && cached?.data is Map) {
         final role = (cached!.data as Map)['role'];
         if (['LECTURER', 'STUDENT', 'ADMIN'].contains(role)) {
-          setState(() => _role = role as String);
+          cachedRole = role as String;
+          if (!widget.openCatalog && widget.sessionBuilder == null) {
+            setState(() => _role = cachedRole);
+          }
         }
       }
     } catch (_) {}
@@ -80,7 +90,9 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
       } catch (_) {}
     } catch (error) {
       if (!mounted || !repo.lease.active) return;
-      if (error is AppFailure && !error.canUseCache) _role = null;
+      if (error is AppFailure) {
+        _role = error.canUseCache ? (_role ?? cachedRole) : null;
+      }
       setState(() => _error = lecturerError(error));
     } finally {
       if (mounted && repo.lease.active) setState(() => _loading = false);
@@ -96,14 +108,29 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
   @override
   Widget build(BuildContext context) {
     if (_role == null) {
-      return _loading
+      final state = _loading
           ? const AppLoadingState(message: 'Đang tải…')
           : AppErrorState(
               message: _error ?? 'Chưa xác định được vai trò.',
               onRetry: _resolve,
             );
+      if (widget.sessionBuilder != null) {
+        return Column(
+          children: [
+            AppBar(title: const Text('Phiên đề xuất')),
+            Expanded(child: state),
+          ],
+        );
+      }
+      return state;
     }
-    if (_role == 'STUDENT') return const QuestionBankTab();
+    if (widget.sessionBuilder != null &&
+        (_role == 'STUDENT' || _role == 'LECTURER')) {
+      return widget.sessionBuilder!(_role == 'LECTURER');
+    }
+    if (_role == 'STUDENT') {
+      return QuestionBankTab(openCatalog: widget.openCatalog);
+    }
     if (_role != 'LECTURER') {
       return const AppEmptyState(
         message: 'Tài khoản quản trị sử dụng trang quản trị của hệ thống.',
@@ -111,6 +138,7 @@ class _AcademicWorkspaceState extends State<AcademicWorkspace> {
     }
     return DefaultTabController(
       length: 5,
+      initialIndex: widget.openCatalog ? 1 : 0,
       child: Column(
         children: [
           ListTile(
