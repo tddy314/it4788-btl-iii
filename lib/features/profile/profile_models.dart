@@ -74,7 +74,7 @@ class ProfileInput {
           date == null ||
           date.toIso8601String().substring(0, 10) != birth ||
           date.isAfter(now ?? DateTime.now())) {
-        return 'Ngày sinh phải hợp lệ, theo dạng năm-tháng-ngày và không ở tương lai.';
+        return 'Ngày sinh phải hợp lệ, không ở tương lai.';
       }
     }
     for (final key in ['avatar_url', 'cover_url']) {
@@ -168,3 +168,34 @@ class ProfileContent {
     );
   }
 }
+
+String birthLabel(String iso) => iso.split('-').reversed.join('-');
+const zoneLabels = {
+  'Asia/Ho_Chi_Minh': 'Hồ Chí Minh',
+  'Asia/Bangkok': 'Băng Cốc',
+  'Asia/Tokyo': 'Tokyo',
+  'Asia/Seoul': 'Seoul',
+  'Asia/Taipei': 'Đài Bắc',
+  'Asia/Shanghai': 'Thượng Hải',
+  'Asia/Hong_Kong': 'Hồng Kông',
+  'Asia/Singapore': 'Singapore',
+  'Asia/Jakarta': 'Jakarta',
+  'Asia/Dubai': 'Dubai',
+  'Asia/Kolkata': 'Kolkata',
+  'Australia/Sydney': 'Sydney',
+  'Pacific/Auckland': 'Auckland',
+  'Europe/Moscow': 'Mát-xcơ-va',
+  'Europe/Paris': 'Paris',
+  'Europe/London': 'Luân Đôn',
+  'Europe/Berlin': 'Berlin',
+  'America/New_York': 'New York',
+  'America/Chicago': 'Chicago',
+  'America/Denver': 'Denver',
+  'America/Los_Angeles': 'Los Angeles',
+  'America/Toronto': 'Toronto',
+  'Africa/Cairo': 'Cairo',
+  'UTC': 'Giờ quốc tế (UTC)',
+};
+String zoneLabel(String zone) => zone == 'Asia/Saigon'
+    ? 'Hồ Chí Minh'
+    : zoneLabels[zone] ?? zone.split('/').last.replaceAll('_', ' ');

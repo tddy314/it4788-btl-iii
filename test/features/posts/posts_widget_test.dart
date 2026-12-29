@@ -659,6 +659,7 @@ void main() {
                   {
                     'comment_id': 103,
                     'content': 'Phản hồi mới nhất',
+                    'reply_count': 7,
                     'author': {'user_id': 8, 'full_name': 'Bạn học'},
                   },
                 ]
@@ -684,6 +685,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Phản hồi mới nhất'), findsOneWidget);
+      expect(find.text('7 phản hồi'), findsOneWidget);
       expect(find.text('Phản hồi cũ gửi kèm'), findsNothing);
       final previewRequest = adapter.requests.singleWhere(
         (r) => r.queryParameters['parent_comment_id'] == 101,

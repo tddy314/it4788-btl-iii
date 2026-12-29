@@ -9,6 +9,8 @@
 
 ## 1. Phạm vi đã chốt với nhóm
 
+- **Hồ sơ và phản hồi 29/12/2026.** Ngày sinh chọn trên lịch và hiển thị dd-MM-yyyy, API và nháp giữ yyyy-MM-dd. Múi giờ chọn theo tên địa phương, lưu mã IANA. Khôi phục nháp âm thầm. Khi PUT hồ sơ chưa rõ kết quả, GET users/me một lần để đối chiếu trường đã sửa, không tự gửi lại PUT. Số phản hồi ở bản xem trước lấy từ reply_count của chính bình luận đó. Chỉ hiển thị danh sách người thả cảm xúc khi có API hỗ trợ.
+
 - **Video 29/12/2026.** Ngân hàng của sinh viên và giảng viên có mục Video bài giảng dùng chung GET video-posts, giữ trạng thái khi đổi mục. Video đính kèm bài viết dài 1–10 giây, đầu ra MP4 tối đa 10 MiB. Android giữ MP4 H.264 với âm thanh AAC hoặc không âm thanh khi đã đạt giới hạn, dùng Media3 chuyển tệp khác nếu thiết bị hỗ trợ. Giữ nguyên tệp nguồn và chỉ dọn tệp tạm do ứng dụng xuất. iOS dùng AVFoundation khi cần chuyển định dạng.
 
 - **29/12/2026.** Chat vuốt phải hoặc nhấn giữ để trả lời tin có ID thật trong cùng hội thoại, gửi reply_to_message_id qua STOMP. Không giữ trích dẫn riêng tư trong cache, ẩn khi unavailable, thu hồi hoặc xóa. Tin thu hồi có bong bóng. Vuốt lên ở cuối chat hoặc trên ô nhập để mở bàn phím, vuốt xuống để ẩn. Ảnh có X trắng nền tròn đen và vuốt xuống để thoát khi không phóng to. Huy hiệu lỗi ảnh dùng biểu tượng huy chương.

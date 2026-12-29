@@ -212,8 +212,8 @@ void main() {
         {'full_name': 'Tên mới'},
         changedKeys: {'full_name'},
       );
-      await expectLater(profile.update(input), throwsA(isA<AppFailure>()));
       expect((await profile.update(input)).name, 'Tên mới');
+      expect(adapter.requests.map((r) => r.method), ['GET', 'PUT', 'GET']);
       expect(adapter.requests.where((r) => r.method == 'PUT'), hasLength(1));
     },
   );
@@ -1032,6 +1032,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('05-08-2004'), findsOneWidget);
+      expect(find.text('Hồ Chí Minh'), findsOneWidget);
+      await tester.tap(find.text('05-08-2004'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      Navigator.of(tester.element(find.byType(DatePickerDialog))).pop();
+      await tester.pumpAndSettle();
       final nameController = tester
           .widget<TextField>(find.byType(TextField).first)
           .controller!;
@@ -1062,6 +1069,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Bản nháp của An'), findsOneWidget);
+      expect(find.textContaining('Đã khôi phục bản nháp'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

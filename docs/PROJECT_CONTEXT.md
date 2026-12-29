@@ -2,6 +2,12 @@
 
 > Cập nhật **29/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
 
+## Hồ sơ, thông báo và bình luận · 29/12/2026
+
+- Dùng lịch, tên múi giờ Việt hóa, ẩn bàn phím khi kéo hoặc chạm ngoài, giữ nháp không báo khôi phục. GET xác nhận khi PUT hồ sơ mơ hồ. Đường mở thông báo giữ vùng an toàn, phiên tách trạng thái khỏi tiêu đề dài. Bản xem trước cấp 2 hiện reply_count trực tiếp. OpenAPI chỉ có POST /react, chưa có danh sách người thả cảm xúc.
+- GIPHY Search thực tế thành công với cả hai khóa cục bộ. Không đưa khóa vào Git hay ZIP. Workflow cần GIPHY_IOS_API_KEY trên nhánh test. ZIP build/SQB-iOS-source-profile-comments.zip đã đối chiếu 298 tệp và kiểm tra XML/plist. Chưa push, chưa chạy Xcode.
+- dart analyze lib test sạch, 128 ca tập trung và 454/454 toàn bộ đạt, thay kết quả cục bộ trước đó. Xem .dart_tool/profile-gif-{analysis,tests,full,build,sign}.log. Bản mới build/app/outputs/flutter-apk/SQB-profile-comments.apk giống app-release.apk, 51726146 byte, SHA-256 d0030dea134294d2991386513761b8e5d3abe34a5b1b563d9e73f8e43844deb7. Đã kiểm tra chữ ký v2 khóa debug, tài nguyên và khóa Android trong cả ARM32/ARM64. app-1.0.0.apk là bản cũ. Chưa cài máy thật. Tiếp theo thử lưu hồ sơ, cuộn với bàn phím iOS, mở thông báo và phản hồi nhiều cấp bằng tài khoản thật.
+
 ## Kiểm thử đường dẫn bài viết · 29/12/2026
 
 - CI Android 7503d52 qua GIPHY Search và analyze, dừng ở test ID bài sai do đếm thêm GET notifications?limit=1. Chỉ loại truy vấn polling này khỏi phép đếm. Không thay đổi app.

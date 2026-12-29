@@ -31,8 +31,11 @@ class NotificationDeepLinkHandler {
       try {
         await navigator.push(
           MaterialPageRoute<void>(
-            builder: (_) =>
-                NotificationDetailScreen(notificationId: item.notificationId),
+            builder: (_) => _NotificationPage(
+              child: NotificationDetailScreen(
+                notificationId: item.notificationId,
+              ),
+            ),
           ),
         );
       } finally {
@@ -51,8 +54,9 @@ class NotificationDeepLinkHandler {
         case 'BADGE':
           await navigator.push(
             MaterialPageRoute<void>(
-              builder: (_) =>
-                  BadgesScreen.detail(badgeId: int.parse(target.id)),
+              builder: (_) => _NotificationPage(
+                child: BadgesScreen.detail(badgeId: int.parse(target.id)),
+              ),
             ),
           );
         case 'LECTURER_SESSION':
@@ -62,13 +66,9 @@ class NotificationDeepLinkHandler {
           }
           await navigator.push(
             MaterialPageRoute<void>(
-              builder: (context) => ColoredBox(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                child: SafeArea(
-                  bottom: false,
-                  child: LecturerSessionNotificationScreen(
-                    sessionId: int.parse(target.id),
-                  ),
+              builder: (_) => _NotificationPage(
+                child: LecturerSessionNotificationScreen(
+                  sessionId: int.parse(target.id),
                 ),
               ),
             ),
@@ -89,16 +89,12 @@ class NotificationDeepLinkHandler {
         case 'SESSION':
           await navigator.push(
             MaterialPageRoute<void>(
-              builder: (context) => ColoredBox(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                child: SafeArea(
-                  bottom: false,
-                  child: item.isSupplemental
-                      ? SubmissionDetailScreen(sessionId: int.parse(target.id))
-                      : SessionNotificationScreen(
-                          sessionId: int.parse(target.id),
-                        ),
-                ),
+              builder: (_) => _NotificationPage(
+                child: item.isSupplemental
+                    ? SubmissionDetailScreen(sessionId: int.parse(target.id))
+                    : SessionNotificationScreen(
+                        sessionId: int.parse(target.id),
+                      ),
               ),
             ),
           );
@@ -116,7 +112,14 @@ class NotificationDeepLinkHandler {
             ),
           );
           await navigator.push(
-            MaterialPageRoute<void>(builder: (_) => const QuestionBankTab()),
+            MaterialPageRoute<void>(
+              builder: (_) => _NotificationPage(
+                child: Scaffold(
+                  appBar: AppBar(title: const Text('Ngân hàng')),
+                  body: const QuestionBankTab(),
+                ),
+              ),
+            ),
           );
         default:
           _unavailable(context);
@@ -136,4 +139,21 @@ class NotificationDeepLinkHandler {
           ),
         ),
       );
+}
+
+// Keep the route inside system insets even while its async target changes.
+class _NotificationPage extends StatelessWidget {
+  const _NotificationPage({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final insets = MediaQuery.viewPaddingOf(context);
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: SafeArea(
+        minimum: EdgeInsets.only(top: insets.top),
+        child: ClipRect(child: child),
+      ),
+    );
+  }
 }

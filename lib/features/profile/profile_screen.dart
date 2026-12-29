@@ -894,8 +894,8 @@ class _ProfileScreenState extends State<ProfileScreen>
       if (_controller.own) ...{
         'Email': profile.text('email'),
         'Mã sinh viên / giảng viên': profile.text('student_lecturer_code'),
-        'Ngày sinh': profile.text('date_of_birth'),
-        'Múi giờ': profile.text('timezone'),
+        'Ngày sinh': birthLabel(profile.text('date_of_birth') ?? ''),
+        'Múi giờ': zoneLabel(profile.text('timezone') ?? ''),
       },
     };
     return Card(

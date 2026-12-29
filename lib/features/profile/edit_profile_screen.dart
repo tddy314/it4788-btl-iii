@@ -39,7 +39,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   final _name = TextEditingController();
   final _bio = TextEditingController();
   final _birth = TextEditingController();
-  final _timezone = TextEditingController();
+  String _timezone = '';
   final _picker = ImagePicker();
   final _scroll = ScrollController();
   SocialRepository? _social;
@@ -69,7 +69,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
         key: widget.profile.text(key) ?? '',
     };
     _assign(_original);
-    for (final field in [_name, _bio, _birth, _timezone]) {
+    for (final field in [_name, _bio, _birth]) {
       field.addListener(_edited);
     }
   }
@@ -77,8 +77,8 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   void _assign(Map<String, String> fields) {
     _name.text = fields['full_name'] ?? '';
     _bio.text = fields['bio'] ?? '';
-    _birth.text = fields['date_of_birth'] ?? '';
-    _timezone.text = fields['timezone'] ?? '';
+    _birth.text = birthLabel(fields['date_of_birth'] ?? '');
+    _timezone = fields['timezone'] ?? '';
     _gender = ['MALE', 'FEMALE'].contains(fields['gender'])
         ? fields['gender']!
         : '';
@@ -89,8 +89,8 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   Map<String, String> _fields() => {
     'full_name': _name.text.trim(),
     'bio': _bio.text,
-    'date_of_birth': _birth.text,
-    'timezone': _timezone.text.trim(),
+    'date_of_birth': _birth.text.split('-').reversed.join('-'),
+    'timezone': _timezone.trim(),
     'gender': _gender,
     'avatar_url': _avatar,
     'cover_url': _cover,
@@ -130,8 +130,6 @@ class _EditProfileScreenState extends State<EditProfileScreen>
           }
         }
         _assign(restored);
-        _message =
-            'Đã khôi phục bản nháp trên máy. Bạn có thể kiểm tra rồi lưu.';
       }
     } catch (_) {
       if (mounted) _message = 'Không đọc được bản nháp. Các thay đổi mới vẫn có thể nhập tại đây.';
@@ -374,7 +372,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
     }
     _social?.dispose();
     _scroll.dispose();
-    for (final field in [_name, _bio, _birth, _timezone]) {
+    for (final field in [_name, _bio, _birth]) {
       field.dispose();
     }
     super.dispose();
@@ -390,11 +388,14 @@ class _EditProfileScreenState extends State<EditProfileScreen>
             ? const AppLoadingState()
             : ListView(
                 controller: _scroll,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_message != null) SocialNotice(message: _message!),
                   TextField(
                     controller: _name,
+                    onTapOutside: (_) => FocusScope.of(context).unfocus(),
                     enabled: enabled,
                     decoration: const InputDecoration(
                       labelText: 'Họ và tên',
@@ -404,6 +405,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                   const SizedBox(height: 16),
                   TextField(
                     controller: _bio,
+                    onTapOutside: (_) => FocusScope.of(context).unfocus(),
                     enabled: enabled,
                     minLines: 3,
                     maxLines: 6,
@@ -433,20 +435,68 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                   TextField(
                     controller: _birth,
                     enabled: enabled,
-                    keyboardType: TextInputType.datetime,
+                    readOnly: true,
+                    onTap: enabled
+                        ? () async {
+                            FocusScope.of(context).unfocus();
+                            final today = DateUtils.dateOnly(DateTime.now());
+                            final date = DateTime.tryParse(
+                              _fields()['date_of_birth']!,
+                            );
+                            final selected = await showDatePicker(
+                              context: context,
+                              helpText: 'Chọn ngày sinh',
+                              initialEntryMode:
+                                  DatePickerEntryMode.calendarOnly,
+                              initialDatePickerMode: DatePickerMode.year,
+                              firstDate: DateTime(1),
+                              lastDate: today,
+                              initialDate:
+                                  date != null &&
+                                      date.year > 0 &&
+                                      !date.isAfter(today)
+                                  ? date
+                                  : DateTime(today.year - 20),
+                            );
+                            if (mounted && selected != null) {
+                              _birth.text = birthLabel(
+                                selected.toIso8601String().substring(0, 10),
+                              );
+                            }
+                          }
+                        : null,
                     decoration: const InputDecoration(
                       labelText: 'Ngày sinh',
-                      hintText: 'yyyy-MM-dd',
+                      hintText: 'dd-mm-yyyy',
+                      suffixIcon: Icon(Icons.calendar_month_outlined),
                     ),
                   ),
                   const SizedBox(height: 16),
-                  TextField(
-                    controller: _timezone,
-                    enabled: enabled,
-                    decoration: const InputDecoration(
-                      labelText: 'Múi giờ',
-                      hintText: 'Asia/Ho_Chi_Minh',
-                    ),
+                  SqbSelect<String>(
+                    value: _timezone,
+                    decoration: const InputDecoration(labelText: 'Múi giờ'),
+                    items: [
+                      if (_timezone.isEmpty)
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('Chọn múi giờ'),
+                        ),
+                      for (final zone in {
+                        ...zoneLabels.keys,
+                        if (_timezone.isNotEmpty) _timezone,
+                      })
+                        DropdownMenuItem(
+                          value: zone,
+                          child: Text(zoneLabel(zone)),
+                        ),
+                    ],
+                    onChanged: enabled
+                        ? (zone) {
+                            if (zone == null || zone == _timezone) return;
+                            setState(() => _timezone = zone);
+                            _edited();
+                          }
+                        : null,
                   ),
                   const SizedBox(height: 16),
                   Wrap(

@@ -1,3 +1,5 @@
+import 'package:it4788_btl/features/notifications/models/notification_item.dart';
+import 'package:it4788_btl/features/notifications/presentation/widgets/notification_deep_link_handler.dart';
 import 'package:it4788_btl/core/widgets/sqb_select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -76,6 +78,53 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('Session notification respects screen cutout and long titles', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(top: 52, bottom: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+    addTearDown(() {
+      tester.view.resetPadding();
+      tester.view.resetViewPadding();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    const title =
+        'Đề xuất có tiêu đề dài để kiểm tra xuống dòng khi nhận thông báo';
+    await pumpApp(
+      tester,
+      setup: (h) {
+        h.adapter.json(
+          'GET',
+          'sessions/my-submissions/1',
+          detailJson(1, status: 'RESOLVED')..['title'] = title,
+        );
+      },
+    );
+    final pop = NotificationDeepLinkHandler.handleTap(
+      tester.element(find.text('Đề xuất của tôi')),
+      NotificationItem(
+        notificationId: 'session:1',
+        type: 'SESSION',
+        title: '',
+        body: '',
+        createdAt: DateTime(2026),
+        isSupplemental: true,
+        target: const NotificationTarget(type: 'SESSION', id: '1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(find.text('Chi tiết đề xuất'));
+    expect(bar.top, greaterThanOrEqualTo(52));
+    expect(tester.getTopLeft(find.text(title)).dy, greaterThan(bar.bottom));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    await pop;
+  });
+
   testWidgets(
     'Bank video tab opens the real paginated lecture list and preserves it',
     (tester) async {

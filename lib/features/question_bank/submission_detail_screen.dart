@@ -234,6 +234,7 @@ class _SubmissionDetailScreenState extends State<SubmissionDetailScreen>
     return RefreshIndicator.noSpinner(
       onRefresh: controller.load,
       child: ListView(
+        primary: false,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -295,21 +296,12 @@ class _Header extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    detail.title.isEmpty
-                        ? 'Bộ câu hỏi không tên'
-                        : detail.title,
-                    style: text.titleLarge,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                QbStatusChip.session(detail.status),
-              ],
+            Text(
+              detail.title.isEmpty ? 'Bộ câu hỏi không tên' : detail.title,
+              style: text.titleLarge,
             ),
+            const SizedBox(height: 8),
+            QbStatusChip.session(detail.status),
             const SizedBox(height: 8),
             if (detail.subjectLabel.isNotEmpty) Text(detail.subjectLabel),
             Text(

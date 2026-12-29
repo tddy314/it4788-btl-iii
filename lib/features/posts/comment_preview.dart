@@ -106,6 +106,12 @@ class _CommentPreviewState extends State<CommentPreview> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${comment.replyCount} phản hồi',
+                        key: ValueKey('preview-replies-${comment.id}'),
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
                     ],
                   ),
                 ),

@@ -26,20 +26,39 @@ class ProfileRepository {
     final changes = input.changesFrom(current);
     if (changes.isEmpty) return current;
     social.lease.check();
-    final saved = await social.api.request(
-      'users/me',
-      method: 'PUT',
-      data: changes,
-      decode: UserProfile.fromJson,
-      cancelToken: social.cancel,
-    );
+    bool matches(UserProfile result) =>
+        result.id == social.lease.userId &&
+        changes.entries.every(
+          (e) =>
+              (result.text(e.key) ?? '').trim() == (e.value as String).trim(),
+        );
+    try {
+      final saved = await social.api.request(
+        'users/me',
+        method: 'PUT',
+        data: changes,
+        decode: UserProfile.fromJson,
+        cancelToken: social.cancel,
+      );
+      social.lease.check();
+      if (matches(saved)) return saved;
+    } on AppFailure catch (e) {
+      if (!const {
+        FailureKind.timeout,
+        FailureKind.server,
+        FailureKind.invalidData,
+        FailureKind.unknown,
+      }.contains(e.kind)) {
+        rethrow;
+      }
+    }
+    // Read once after ambiguous writes. Never retry PUT automatically.
     social.lease.check();
-    if (saved.id != social.lease.userId) throw AppFailure.invalidData;
-    // A success envelope without the updated representation is not confirmation.
-    if (changes.entries.any((entry) => saved.text(entry.key) != entry.value)) {
+    final saved = await profile(social.lease.userId);
+    if (!matches(saved)) {
       throw const AppFailure(
         FailureKind.invalidData,
-        'Chưa cập nhật đầy đủ hồ sơ. Hãy tải lại để kiểm tra.',
+        'Chưa cập nhật đầy đủ hồ sơ.',
       );
     }
     return saved;
