@@ -1,6 +1,30 @@
 # Context hiện tại của dự án SQB
 
+## 29/12/2026 — Lối vào sáu trò chơi
+
+Game 1/2/4/6 mở dự đoán, Game 3 mở tạo đề xuất, Game 5 có Bắt đầu săn lỗi mở PracticeCatalogView và tải lại phiếu khi về. Game 6 phân biệt 404 chưa có phiên, chưa tới giờ, đã hết giờ và lỗi tải. Không tự đặt lịch thứ Bảy. dart analyze lib/features/games test/features/games_test.dart sạch. flutter test --no-pub test/features/games_test.dart đạt 14/14 (.dart_tool/game-access.log), dùng API giả lập. Chưa build APK hay cài mới. Tiếp theo kiểm tra active-session với tài khoản thật và thử báo lỗi trên thiết bị.
+
+## Game 2 — Xem lại phiên đề xuất
+
+Nút trên hai ô dự đoán mở QuestionBankRoutes.submission theo ID phiên đã chọn. Quay lại giữ số đã nhập. flutter test --no-pub test/features/games_test.dart đạt 11/11 (.dart_tool/game2-link.log), dart analyze hai tệp sửa sạch. Test dùng route thay thế kiểm tra ID và quay lại. Chưa build APK hay cài mới. Tiếp theo thử trang chi tiết thật bằng tài khoản sinh viên.
+
+## 29/12/2026 — Đồng bộ chặn và nút hoạt động mới
+
+Chat trực tiếp, hồ sơ khác và bảng tin dùng chung trạng thái theo phiên. GET users/{userId}/relationship-stats (legacy) trả relationship_with_me.blocked, GET blocks xác nhận chiều của mình. Không suy diễn từ 403, không thêm API ghi. Kiểm tra mỗi 3 giây trên màn đang hoạt động, luân phiên từng tác giả trên bảng tin. Khi bị hạn chế chat dùng lời nhắn trung tính, khóa gửi và thử lại. Nút hoạt động mới căn giữa, cao tối thiểu 32, chạm để tải. Có cả sửa cảm xúc bài viết.
+
+dart analyze lib test sạch, flutter test --no-pub đạt 460/460. Log .dart_tool/block-sync-{analysis,tests,build,sign}.log. APK build/app/outputs/flutter-apk/SQB-block-sync.apk 51824818 byte SHA-256 e9b7b34254c79164c5c8fcd6fecb618350af1788ec40a02e28242c8f64bcba79, release ký debug v2, kiểm tra GIPHY Android và thư viện ARM32/64 đạt. build/SQB-iOS-source-block-sync.zip 303 tệp đã kiểm tra, không chứa khóa. Chưa push, build iOS hay cài máy thật. Tiếp theo thử hai tài khoản trên hai máy để xác nhận server có trả blocked cho phía bị chặn và kiểm tra độ trễ, chạy workflow nhánh test với GIPHY_IOS_API_KEY khi được phép.
+
 > Cập nhật **29/12/2026**, múi giờ Asia/Saigon. Đây là bản bàn giao hiện trạng và kế hoạch cho AI của các thành viên. Đọc cùng [AGENTS.md](../AGENTS.md), sau đó kiểm tra code thực tế và `git status` trước khi sửa. Không coi ghi chép cũ hoặc tên file là bằng chứng tính năng đã hoàn tất.
+
+## Duyệt bộ câu hỏi · 29/12/2026
+
+- ReviewScreen tách thẻ theo câu, đếm PENDING, nhóm thao tác và làm nổi đáp án đúng cùng duplicate_warnings từ API. Hộp thoại loại giới hạn chiều rộng và cập nhật lựa chọn bằng setState. Có kiểm thử đổi Khác sang Sai đáp án.
+- 42/42 test giảng viên đạt (.dart_tool/review-verified.log), dart analyze hai file Dart đã sửa sạch. Chưa build APK hoặc cài máy. Tiếp theo thử bộ dài, chữ lớn và menu lý do trên điện thoại.
+
+## Cảm xúc bài viết · 29/12/2026
+
+- PostCard dùng thanh chọn ba biểu tượng, giữ nhãn trợ năng, tim đỏ khi đã chọn. Bấm góc dưới phải xem tổng và số theo loại nếu có reaction_counts. Khi API chỉ có tổng dương, báo thiếu chi tiết. Không gọi POST để xem số.
+- 137 kiểm thử bài viết, hồ sơ và giao diện đạt, dart analyze lib test sạch (.dart_tool/react9.log, react9-an.log). Chưa build, cài hoặc thử trên máy thật. APK và ZIP bên dưới chưa chứa thay đổi này. Tiếp theo kiểm tra thao tác nhấn giữ và số theo loại sau khi làm mới bảng tin trên hai nền tảng.
 
 ## Phân quyền thông báo và giao diện · 29/12/2026
 
@@ -65,7 +89,7 @@
 
 - 433/433 kiểm thử Flutter đạt (.dart_tool/sqb28-all.log). Dart analyze lib test sạch (.dart_tool/sqb28-verified-an.log, sau đó chỉ sửa chuỗi mong đợi trong test soạn bài). Đã chạy gallery sáng và tối, xem output/bank-refresh-light.png và output/bank-refresh.png. Chưa kiểm tra native trên thiết bị.
 
-- Chat giữ ô nhập khi kiểm tra chặn, dùng cảnh báo chung nếu offline. Kiểm tra lại sau 8 giây khi đang mở chat bị chặn, có mạng và app ở foreground. Giờ theo ngày địa phương, chạm để xem giờ, vuốt ảnh đã tải. ME dùng tin trước trong lịch sử đã tải. EVERYONE giữ dấu thu hồi và avatar. LastMessageDto không có sender_id nên khi không có lịch sử hoặc xác nhận cục bộ, chỉ hiển thị dấu thu hồi chung. Swagger trực tiếp không hỗ trợ MESSAGE trong ReactRequest.
+- Chat giữ ô nhập khi kiểm tra chặn, dùng cảnh báo chung nếu offline. Khi có mạng và màn hình đang hoạt động, kiểm tra quan hệ mỗi 3 giây trong chat trực tiếp và hồ sơ người khác, bảng tin luân phiên một tác giả mỗi lượt. Chỉ hiện Bỏ chặn khi xác nhận qua GET blocks. Dùng nút nhỏ để tải hoạt động mới theo GET activity-feeds/new-count. Giờ theo ngày địa phương, chạm để xem giờ, vuốt ảnh đã tải. ME dùng tin trước trong lịch sử đã tải. EVERYONE giữ dấu thu hồi và avatar. LastMessageDto không có sender_id nên khi không có lịch sử hoặc xác nhận cục bộ, chỉ hiển thị dấu thu hồi chung. Swagger trực tiếp không hỗ trợ MESSAGE trong ReactRequest.
 - GIPHY dùng trending/search với Dio riêng, lọc URL HTTPS và giới hạn 4 MiB theo metadata, STOMP gửi URL. Cần GIPHY_API_KEY qua dart-define, chưa có khóa để xác minh GIPHY và server có nhận URL ngoài. Không đưa khóa vào repo.
 - Bài SOCIAL_POST chọn một MP4 1–10 giây tối đa 10 MiB theo giới hạn client có sẵn hoặc 4 ảnh tĩnh. CreatePostRequest có video, cần thử upload và tạo bài thật. Không đổi luồng video giảng viên. Giảm dựng lại trình phát theo vị trí, tải song song phiên, mạng và giao diện, tối đa 4 GET kiểm tra bài liên tục theo thứ tự hiển thị. Chưa đo thời gian khởi động và tải video trên máy.
 - Ngân hàng sinh viên có nền đặc và biểu tượng trạng thái, đáp án đúng nổi hơn. Ảnh output/bank-refresh.png dùng dữ liệu widget test. Hồ sơ khác có bài trực tiếp, bìa và bảng tin sáng tràn trên, avatar SQB, thông báo thành công quan hệ tự ẩn. Đăng nhập native gửi model và OS nếu có, iOS dùng loại máy. Phiên cũ có hậu tố mã cài đặt.

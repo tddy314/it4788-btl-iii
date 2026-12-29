@@ -26,6 +26,8 @@ import '../posts/posts_repository.dart';
 import '../posts/picker_recovery.dart';
 import 'feed_repository.dart';
 import '../relationships/social_scope.dart';
+import '../relationships/social_repository.dart';
+import '../relationships/block_monitor.dart';
 import '../relationships/social_state.dart';
 import '../search/post_search_screen.dart';
 
@@ -71,7 +73,28 @@ class _FeedScreenState extends State<FeedScreen>
   DateTime _since = DateTime.now();
   SocialChanges? _social;
   int _socialRevision = 0;
-  final _blocked = <String>{};
+  SocialRepository? _blockRepo;
+  Timer? _blockTimer;
+  int _nextAuthor = 0;
+  bool _refreshPending = false;
+  Set<String> _blocked = {};
+
+  void _pollAuthor() {
+    final repo = _blockRepo;
+    final feed = _controller;
+    if (repo == null || feed == null || !feed.active) return;
+    final ids = <String>{
+      ..._blocked,
+      for (final item in feed.items) ...[
+        if (item.actor.id != null) item.actor.id.toString(),
+        if (item.post?.author.id != null) item.post!.author.id.toString(),
+      ],
+    }..remove(repo.lease.userId);
+    if (ids.isNotEmpty) {
+      unawaited(repo.checkBlock(ids.elementAt(_nextAuthor++ % ids.length)));
+    }
+  }
+
   bool _visible(FeedItem e) =>
       !_blocked.contains(e.actor.id.toString()) &&
       !_blocked.contains(e.post?.author.id.toString());
@@ -88,7 +111,17 @@ class _FeedScreenState extends State<FeedScreen>
     final social = SocialScope.maybeOf(context);
     if (_social != social) {
       _social?.removeListener(_socialChanged);
+      _blockTimer?.cancel();
+      _blockRepo?.dispose();
       _social = social;
+      _blocked = social?.blockedIds ?? {};
+      if (social?.userId != null) {
+        _blockRepo = SocialRepository(
+          api: AppScope.of(context).api,
+          lease: social!.lease(),
+        );
+        _blockTimer = monitorBlocks(context, _pollAuthor);
+      }
       _socialRevision = social?.revision ?? 0;
       _social?.addListener(_socialChanged);
     }
@@ -122,12 +155,8 @@ class _FeedScreenState extends State<FeedScreen>
       return;
     }
     _socialRevision = social.revision;
-    if (social.lastMutationConfirmed && social.lastBlockedUserId != null) {
-      _blocked.add(social.lastBlockedUserId!);
-    }
-    if (social.lastMutationConfirmed && social.lastUnblockedUserId != null) {
-      _blocked.remove(social.lastUnblockedUserId);
-    }
+    _blocked = social.blockedIds;
+    _refreshPending = _controller?.busy == true;
     setState(() {});
     unawaited(_controller?.persist());
     unawaited(_controller?.refresh());
@@ -160,6 +189,10 @@ class _FeedScreenState extends State<FeedScreen>
   }
 
   void _changed() {
+    if (_refreshPending && _controller?.busy == false) {
+      _refreshPending = false;
+      unawaited(_controller?.refresh());
+    }
     if (mounted) setState(() {});
   }
 
@@ -246,6 +279,8 @@ class _FeedScreenState extends State<FeedScreen>
 
   @override
   void dispose() {
+    _blockTimer?.cancel();
+    _blockRepo?.dispose();
     _social?.removeListener(_socialChanged);
     WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
@@ -462,9 +497,27 @@ class _FeedScreenState extends State<FeedScreen>
                         ],
                       ),
                       if (_newCount > 0)
-                        FilledButton(
-                          onPressed: _refresh,
-                          child: Text('Có $_newCount hoạt động mới · Tải lại'),
+                        Center(
+                          child: FilledButton.icon(
+                            onPressed: _refresh,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 32),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                              textStyle: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium,
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(
+                              Icons.arrow_upward_rounded,
+                              size: 16,
+                            ),
+                            label: Text('Có $_newCount hoạt động mới'),
+                          ),
                         ),
                       if (_countError != null) Text(_countError!),
                       if (c.cached && c.savedAt != null)

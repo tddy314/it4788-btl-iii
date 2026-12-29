@@ -76,6 +76,10 @@ class ProfileController extends ChangeNotifier {
         final freshStats = await repository.social.stats(id);
         if (!current()) return;
         stats = freshStats;
+        if (!own && freshStats.blocked == true) {
+          repository.social.lease.owner.observeBlock(id, true);
+          if (!current()) return;
+        }
         if (!own &&
             freshStats.blocked == false &&
             freshStats.isFriend == false &&
@@ -84,7 +88,9 @@ class ProfileController extends ChangeNotifier {
           if (!current()) return;
           requestDirection = direction;
         }
-        if (!own && freshStats.blocked != false) {
+        if (!own &&
+            (freshStats.blocked != false ||
+                repository.social.lease.owner.blockedIds.contains(id))) {
           profile = null;
           failure = const AppFailure(
             FailureKind.forbidden,
@@ -95,7 +101,8 @@ class ProfileController extends ChangeNotifier {
         if (!current()) return;
         statsFailure = error;
         if (!own &&
-            (error.kind == FailureKind.forbidden ||
+            (repository.social.lease.owner.blockedIds.contains(id) ||
+                error.kind == FailureKind.forbidden ||
                 error.kind == FailureKind.notFound ||
                 error.kind == FailureKind.unauthorized)) {
           profile = null;

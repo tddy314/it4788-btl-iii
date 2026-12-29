@@ -1,3 +1,5 @@
+import '../../core/network/connection_monitor.dart';
+
 import 'package:dio/dio.dart';
 
 import '../../core/errors/app_failure.dart';
@@ -33,6 +35,45 @@ class SocialRepository {
     );
     lease.check();
     return result;
+  }
+
+  bool _polling = false;
+  Future<({bool blocked, bool mine})?> checkBlock(
+    String id, {
+    bool chat = false,
+    bool checkOwn = false,
+  }) async {
+    final owner = lease.owner;
+    final revision = owner.revision;
+    bool valid() =>
+        lease.active &&
+        !cancel.isCancelled &&
+        !owner.busy &&
+        revision == owner.revision &&
+        api.connection.status != ConnectionStatus.offline;
+    if (_polling || id == lease.userId || !valid()) return null;
+    _polling = true;
+    try {
+      var mine = checkOwn && await blocksUser(id);
+      if (!valid()) return null;
+      final blocked = mine ? true : (await stats(id)).blocked;
+      if (!valid() || blocked == null) return null;
+      if (chat && blocked && !checkOwn) {
+        try {
+          mine = await blocksUser(id);
+        } catch (_) {
+          // Keep sending disabled even when direction cannot be confirmed.
+        }
+      }
+      if (!valid()) return null;
+      owner.observeBlock(id, blocked);
+      return (blocked: blocked, mine: mine);
+    } catch (_) {
+      // A failed read (including 403) is not evidence of a relationship change.
+      return null;
+    } finally {
+      _polling = false;
+    }
   }
 
   Future<RelationshipStats> stats(String id) async {

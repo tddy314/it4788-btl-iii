@@ -5,6 +5,8 @@ import '../../core/widgets/app_glass_surface.dart';
 
 import 'dart:async';
 
+import '../relationships/block_monitor.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -48,6 +50,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     _controller.load();
   }
 
+  Timer? _blockTimer;
   SocialRepository? _social;
   late ProfileController _controller;
   int _revision = 0;
@@ -70,6 +73,11 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
     _revision = widget.changes.revision;
     widget.changes.addListener(_changed);
+    if (!_controller.own) {
+      _blockTimer = monitorBlocks(context, () {
+        if (!_controller.loading) unawaited(social.checkBlock(_controller.id));
+      });
+    }
     unawaited(_controller.load());
   }
 
@@ -123,8 +131,9 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   void _success(String text) {
     setState(() => _message = null);
-    showSocialSuccess(context,text);
+    showSocialSuccess(context, text);
   }
+
   Future<void> _edit() async {
     if (!_controller.writable || widget.changes.busy) return;
     final changed = await Navigator.push<bool>(
@@ -151,6 +160,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   @override
   void dispose() {
+    _blockTimer?.cancel();
     widget.changes.removeListener(_changed);
     _controller.dispose();
     _social?.dispose();

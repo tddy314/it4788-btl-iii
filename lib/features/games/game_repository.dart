@@ -20,6 +20,18 @@ enum Challenge {
   final String label, endpoint, type;
 }
 
+String? aiSessionNotice(GameData session) {
+  final start = DateTime.tryParse('${session['start_time']}');
+  final end = DateTime.tryParse('${session['end_time']}');
+  if (start == null || end == null || !end.isAfter(start)) {
+    throw AppFailure.invalidData;
+  }
+  final now = DateTime.now();
+  if (now.isBefore(start)) return 'Mở lúc ${qbFormatDate(start)}';
+  if (!now.isBefore(end)) return 'Phiên đã kết thúc';
+  return null;
+}
+
 String gameName(Object? type) => switch (type) {
   'GAME_3_AUTHOR_CONFIDENCE' => 'Mức độ yêu thích',
   'GAME_5_REPORT_ERROR' => 'Thợ săn lỗi',

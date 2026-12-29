@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it4788_btl/app/app_dependencies.dart';
+import 'package:it4788_btl/app/app_scope.dart';
 import 'package:it4788_btl/core/config/app_config.dart';
 import 'package:it4788_btl/core/errors/app_failure.dart';
 import 'package:it4788_btl/core/storage/draft_store.dart';
@@ -159,12 +160,79 @@ void main() {
     expect(request.path, 'games/prediction/participants');
     expect(request.data, {'course_class_id': 40, 'predicted_count': 38});
   });
+  testWidgets('games opens proposal composer and hunter catalog', (t) async {
+    t.view.physicalSize = const Size(430, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    adapter.respond = (r) async => response(200, switch (r.path) {
+      'users/me' => {'user_id': testSession.userId, 'role': 'STUDENT'},
+      'games/check-in' => {'current_streak': 0, 'has_checked_in_today': true},
+      'subjects' => [],
+      _ => {
+        'items': [],
+        'has_more': false,
+        'pagination': {'has_next': false},
+      },
+    });
+    await t.pumpWidget(
+      AppScope(
+        dependencies: repo.d,
+        child: MaterialApp(
+          home: GamesScreen(repo),
+          routes: {
+            '/question-bank/compose': (_) =>
+                Scaffold(appBar: AppBar(title: const Text('Soạn đề xuất'))),
+          },
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mức độ yêu thích'));
+    await t.pumpAndSettle();
+    expect(find.text('Soạn đề xuất'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Thợ săn lỗi'));
+    await t.pumpAndSettle();
+    expect(find.text('Phiếu đã gửi'), findsOneWidget);
+    await t.tap(find.text('Bắt đầu săn lỗi'));
+    await t.pumpAndSettle();
+    expect(find.text('Chọn bộ câu hỏi'), findsOneWidget);
+    expect(
+      adapter.requests.any((r) => r.path == 'sessions/practice-catalog'),
+      isTrue,
+    );
+    expect(adapter.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  testWidgets('AI request errors are not a closed session', (t) async {
+    adapter.respond = (r) async => response(400, null);
+    await t.pumpWidget(MaterialApp(home: PredictionScreen(repo, Challenge.ai)));
+    await t.pumpAndSettle();
+    expect(find.text('Thử lại'), findsOneWidget);
+    expect(find.textContaining('Chưa có phiên'), findsNothing);
+  });
+
+  test('AI session schedule follows server times', () {
+    expect(
+      aiSessionNotice({'start_time': '2099-01-01', 'end_time': '2099-01-02'}),
+      startsWith('Mở lúc'),
+    );
+    expect(
+      aiSessionNotice({'start_time': '2020-01-01', 'end_time': '2020-01-02'}),
+      'Phiên đã kết thúc',
+    );
+  });
+
   testWidgets('no active game does not fabricate questions', (t) async {
     adapter.respond = (r) async => response(404, null);
     await t.pumpWidget(MaterialApp(home: PredictionScreen(repo, Challenge.ai)));
     await t.pumpAndSettle();
 
     expect(find.textContaining('Chưa có phiên'), findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+    expect(find.text('Kiểm tra phiên mới'), findsOneWidget);
     expect(find.byType(Checkbox), findsNothing);
   });
   for (final game in [Challenge.size, Challenge.ai, Challenge.approvals]) {
@@ -221,6 +289,12 @@ void main() {
         };
         await t.pumpWidget(
           MaterialApp(
+            routes: {
+              '/question-bank/submission': (context) {
+                expect(ModalRoute.of(context)!.settings.arguments, 21);
+                return Scaffold(appBar: AppBar(title: const Text('Phiên 21')));
+              },
+            },
             home: PredictionScreen(
               repo,
               game,
@@ -239,6 +313,13 @@ void main() {
         } else {
           await t.enterText(find.byType(TextField).first, '2');
           await t.enterText(find.byType(TextField).last, '0');
+          await t.tap(find.text('Xem lại phiên đề xuất'));
+          await t.pumpAndSettle();
+          expect(find.text('Phiên 21'), findsOneWidget);
+          await t.pageBack();
+          await t.pumpAndSettle();
+          expect(find.text('2'), findsOneWidget);
+          expect(find.text('0'), findsOneWidget);
           await t.tap(find.text('Gửi dự đoán'));
           await t.pumpAndSettle();
           expect(find.textContaining('giới hạn từng nhóm'), findsOneWidget);

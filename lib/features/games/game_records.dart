@@ -4,6 +4,7 @@ import 'game_art.dart';
 
 import 'package:flutter/material.dart';
 
+import '../question_bank/practice_catalog_view.dart';
 import '../question_bank/question_models.dart';
 import 'game_repository.dart';
 
@@ -31,6 +32,18 @@ class _RecordState extends State<GameRecords> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  Future<void> _hunt() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Chọn bộ câu hỏi')),
+          body: const SafeArea(child: PracticeCatalogView()),
+        ),
+      ),
+    );
+    if (alive) await _load();
   }
 
   Future<void> _load({bool more = false}) async {
@@ -142,6 +155,24 @@ class _RecordState extends State<GameRecords> {
                   trailing: const Icon(Icons.expand_more),
                   onTap: busy ? null : _filter,
                 ),
+              if (widget.kind == RecordKind.reports)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Chọn một bộ câu hỏi để luyện tập. Nếu phát hiện lỗi, nhấn “Báo lỗi” dưới câu hỏi, mô tả vấn đề rồi gửi.',
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _hunt,
+                        icon: const Icon(Icons.search),
+                        label: const Text('Bắt đầu săn lỗi'),
+                      ),
+                    ],
+                  ),
+                ),
               if (rank != null || widget.kind != RecordKind.ranking)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
@@ -169,7 +200,7 @@ class _RecordState extends State<GameRecords> {
                 const Padding(
                   padding: EdgeInsets.all(16),
                   child: Text(
-                    'Trong Luyện tập, mở câu hỏi và báo lỗi kèm mô tả. Phiếu đã xử lý không đồng nghĩa với được cộng điểm.',
+                    'Phiếu đã xử lý không đồng nghĩa với được cộng điểm.',
                   ),
                 ),
             ],

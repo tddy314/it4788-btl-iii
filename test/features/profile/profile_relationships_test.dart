@@ -403,6 +403,59 @@ void main() {
     },
   );
 
+  test('Block monitor publishes only confirmed transitions and distinguishes the caller', () async {
+    bool? blocked = false;
+    var mine = false;
+    adapter.respond = (request) async {
+      if (request.path == 'blocks') {
+        return response(
+          200,
+          pageJson([
+            if (mine) {'user_id': 8},
+          ]),
+        );
+      }
+      final data = statsJson();
+      (data['relationship_with_me'] as Map)['blocked'] = blocked;
+      return response(200, data);
+    };
+    expect((await social.checkBlock('8'))?.blocked, false);
+    expect(changes.revision, 0);
+    blocked = true;
+    expect(await social.checkBlock('8', chat: true), (
+      blocked: true,
+      mine: false,
+    ));
+    expect(changes.blockedIds, {'8'});
+    mine = true;
+    expect(await social.checkBlock('8', checkOwn: true), (
+      blocked: true,
+      mine: true,
+    ));
+    expect(changes.revision, 1);
+    mine = false;
+    blocked = null;
+    expect(await social.checkBlock('8'), isNull);
+    expect(changes.blockedIds, {'8'});
+    blocked = false;
+    await social.checkBlock('8');
+    expect(changes.lastUnblockedUserId, '8');
+    expect(changes.blockedIds, isEmpty);
+    expect(changes.revision, 2);
+  });
+
+  test(
+    'Block monitor discards reads overtaken by a confirmed action',
+    () async {
+      adapter.respond = (request) async {
+        await changes.mutate(() async {}, blockedUserId: '8');
+        return response(200, statsJson());
+      };
+      expect(await social.checkBlock('8'), isNull);
+      expect(changes.blockedIds, {'8'});
+    },
+  );
+
   test('Block uses own blocked list, validates confirmation and does not restore friendship on unblock', () async {
     var blocked = false;
     adapter.respond = (request) async {

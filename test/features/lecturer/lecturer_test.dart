@@ -241,6 +241,24 @@ void main() {
       },
     );
   }
+  testWidgets('Rejection dialog displays the selected reason', (tester) async {
+    await tester.pumpWidget(
+      app(
+        ReviewScreen(repository: repo, sessionId: 12, title: 'Duyệt đề xuất'),
+      ),
+    );
+    await settleReads(tester);
+    await tester.tap(find.text('Loại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Khác'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sai đáp án'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sai đáp án'), findsOneWidget);
+    expect(find.text('Khác'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Completed review stays locked when refresh fails', (
     tester,
   ) async {

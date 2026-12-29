@@ -164,19 +164,151 @@ class _PostCardState extends State<PostCard> {
   }
 
   final _reactionAnchor = GlobalKey();
-  static const _reactions = [
-    ('LIKE', 'Thích', '👍'),
-    ('LOVE', 'Yêu thích', '❤️'),
-    ('WOW', 'Wow', '😮'),
-  ];
+  static const _reactions = {
+    'LIKE': 'Thích',
+    'LOVE': 'Yêu thích',
+    'WOW': 'Wow',
+  };
+
+  Widget _badge(String type, double size) {
+    if (type == 'WOW') {
+      return SizedBox.square(
+        dimension: size,
+        child: FittedBox(
+          child: const Text('😮', style: TextStyle(fontSize: 32, height: 1.15)),
+        ),
+      );
+    }
+    final love = type == 'LOVE';
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: love
+              ? const [Color(0xffff5270), Color(0xffe5002d)]
+              : const [Color(0xff42acff), Color(0xff0866ff)],
+        ),
+      ),
+      child: Icon(
+        love ? Icons.favorite_rounded : Icons.thumb_up_alt_rounded,
+        color: Colors.white,
+        size: size * .64,
+      ),
+    );
+  }
+
+  void _showCounts() {
+    final post = _post;
+    final counts = post.reactionCounts;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Tổng cộng ${post.reactCount} lượt cảm xúc',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 16),
+              if (counts.isEmpty && post.reactCount > 0)
+                const Text('Chưa có số liệu chi tiết cho từng cảm xúc.')
+              else
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    for (final entry in _reactions.entries)
+                      Semantics(
+                        label:
+                            '${entry.value}: ${counts[entry.key] ?? (post.reactCount == 0 ? '0' : 'chưa có số liệu')}',
+                        excludeSemantics: true,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(ctx)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _badge(entry.key, 28),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${counts[entry.key] ?? (post.reactCount == 0 ? 0 : '—')}',
+                                key: ValueKey('count-${entry.key}'),
+                                style: Theme.of(ctx).textTheme.titleMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summary(BuildContext context) {
+    final counts = _post.reactionCounts;
+    final types = _reactions.keys.where((k) => (counts[k] ?? 0) > 0).toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    if (types.isEmpty && _post.liked && _post.reactCount > 0) {
+      types.add(_post.reaction!);
+    }
+    return IconButton(
+      tooltip: 'Xem lượt cảm xúc',
+      onPressed: _busy ? null : _showCounts,
+      icon: types.isEmpty
+          ? const Icon(Icons.insights_rounded, size: 21)
+          : SizedBox(
+              height: 24,
+              width: 24 + 16.0 * (types.length - 1),
+              child: Stack(
+                children: [
+                  for (var i = types.length - 1; i >= 0; i--)
+                    Positioned(
+                      left: i * 16.0,
+                      child: Container(
+                        padding: const EdgeInsets.all(1.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Theme.of(context).scaffoldBackgroundColor,
+                        ),
+                        child: _badge(types[i], 21),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+    );
+  }
+
   Future<void> _chooseReaction() async {
     final id = _post.id;
     final box = _reactionAnchor.currentContext!.findRenderObject() as RenderBox;
     final overlay =
         Navigator.of(context).overlay!.context.findRenderObject() as RenderBox;
     final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final y = origin.dy > MediaQuery.paddingOf(context).top + 122
-        ? origin.dy - 112
+    final y = origin.dy > MediaQuery.paddingOf(context).top + 78
+        ? origin.dy - 72
         : origin.dy + box.size.height;
     final choice = await showMenu<String>(
       context: context,
@@ -184,39 +316,30 @@ class _PostCardState extends State<PostCard> {
         Rect.fromLTWH(origin.dx, y, 1, 1),
         Offset.zero & overlay.size,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      shape: const StadiumBorder(),
       menuPadding: EdgeInsets.zero,
       items: [
         PopupMenuItem<String>(
           enabled: false,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          padding: const EdgeInsets.all(5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final (type, label, emoji) in _reactions)
-                Flexible(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 6,
-                      ),
-                      backgroundColor: _post.reaction == type
+              for (final entry in _reactions.entries)
+                Semantics(
+                  label: entry.value,
+                  button: true,
+                  selected: _post.reaction == entry.key,
+                  child: IconButton(
+                    key: ValueKey('pick-${entry.key}'),
+                    padding: const EdgeInsets.all(5),
+                    style: IconButton.styleFrom(
+                      backgroundColor: _post.reaction == entry.key
                           ? Theme.of(context).colorScheme.secondaryContainer
                           : null,
                     ),
-                    onPressed: () => Navigator.pop(context, type),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(emoji, style: const TextStyle(fontSize: 28)),
-                        Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
+                    onPressed: () => Navigator.pop(context, entry.key),
+                    icon: _badge(entry.key, 39),
                   ),
                 ),
             ],
@@ -623,86 +746,82 @@ class _PostCardState extends State<PostCard> {
                           ),
                         ),
                       ),
-                    if (!_busy && _post.reactionCounts.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Wrap(
-                          spacing: 12,
-                          runSpacing: 6,
-                          children: [
-                            for (final (type, label, emoji) in _reactions)
-                              if (_post.reactionCounts[type] case final int n)
-                                Text(
-                                  '$emoji  $n',
-                                  semanticsLabel: '$label: $n',
-                                  style: theme.textTheme.labelMedium,
-                                ),
-                          ],
-                        ),
-                      ),
                     const SizedBox(height: 2),
-                    Wrap(
-                      spacing: 8,
+                    Row(
                       children: [
-                        Tooltip(
-                          message: _reconcile
-                              ? 'Kiểm tra lượt thích'
-                              : liked
-                              ? switch (_post.reaction) {
-                                  'LOVE' => 'Đã yêu thích',
-                                  'WOW' => 'Đã thả Wow',
-                                  _ => 'Đã thích',
-                                }
-                              : 'Thích',
-                          child: TextButton.icon(
-                            key: _reactionAnchor,
-                            onPressed: _busy ? null : () => _like(),
-                            onLongPress: _busy || _reconcile
-                                ? null
-                                : _chooseReaction,
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(48, 44),
-                              foregroundColor: liked
-                                  ? tint
-                                  : theme.colorScheme.onSurface,
-                              disabledForegroundColor: liked
-                                  ? tint
-                                  : theme.colorScheme.onSurface,
-                            ),
-                            icon: Icon(
-                              !liked
-                                  ? Icons.favorite_border_rounded
-                                  : switch (_post.reaction) {
-                                      'WOW' =>
-                                        Icons.sentiment_very_satisfied_rounded,
-                                      'LOVE' => Icons.favorite_rounded,
-                                      _ => Icons.thumb_up_alt_rounded,
-                                    },
-                              size: 21,
-                            ),
-                            label: Text(
-                              '$total',
-                              style: theme.textTheme.bodySmall,
-                            ),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              Tooltip(
+                                message: _reconcile
+                                    ? 'Kiểm tra lượt thích'
+                                    : liked
+                                    ? switch (_post.reaction) {
+                                        'LOVE' => 'Đã yêu thích',
+                                        'WOW' => 'Đã thả Wow',
+                                        _ => 'Đã thích',
+                                      }
+                                    : 'Thích',
+                                triggerMode: TooltipTriggerMode.manual,
+                                child: TextButton.icon(
+                                  key: _reactionAnchor,
+                                  onPressed: _busy ? null : () => _like(),
+                                  onLongPress: _busy || _reconcile
+                                      ? null
+                                      : _chooseReaction,
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: const Size(48, 44),
+                                    foregroundColor: liked
+                                        ? tint
+                                        : theme.colorScheme.onSurface,
+                                    disabledForegroundColor: liked
+                                        ? tint
+                                        : theme.colorScheme.onSurface,
+                                  ),
+                                  icon: liked && _post.reaction == 'WOW'
+                                      ? _badge('WOW', 22)
+                                      : Icon(
+                                          !liked
+                                              ? Icons.thumb_up_alt_outlined
+                                              : _post.reaction == 'LOVE'
+                                              ? Icons.favorite_rounded
+                                              : Icons.thumb_up_alt_rounded,
+                                          color: liked
+                                              ? (_post.reaction == 'LOVE'
+                                                    ? _likedColor
+                                                    : const Color(0xff1685ff))
+                                              : null,
+                                          size: 21,
+                                        ),
+                                  label: Text(
+                                    '$total',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                              ),
+                              Tooltip(
+                                message: 'Bình luận',
+                                child: TextButton.icon(
+                                  onPressed: widget.onComments ?? _comments,
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: const Size(48, 44),
+                                    foregroundColor:
+                                        theme.colorScheme.onSurface,
+                                  ),
+                                  icon: const PostCommentIcon(),
+                                  label: Text(
+                                    '${_post.commentCount}',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Tooltip(
-                          message: 'Bình luận',
-                          child: TextButton.icon(
-                            onPressed: widget.onComments ?? _comments,
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(48, 44),
-                              foregroundColor: theme.colorScheme.onSurface,
-                            ),
-                            icon: const PostCommentIcon(),
-                            label: Text(
-                              '${_post.commentCount}',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ),
-                        ),
+                        _summary(context),
                       ],
                     ),
                     if (!widget.expanded && _post.commentCount > 0)

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/errors/app_failure.dart';
 import '../../core/widgets/app_network_image.dart';
+import '../question_bank/question_bank_routes.dart';
 import '../question_bank/question_models.dart';
 import 'game_repository.dart';
 
@@ -31,7 +32,7 @@ class _PredictionState extends State<PredictionScreen> {
   int? next;
   int aiCount = 0, humanCount = 0;
   bool loading = false, sending = false, uncertain = false, done = false;
-  String? error, keyName;
+  String? error, keyName, aiNotice;
   DateTime? end;
   String? day;
   Future<void> writes = Future.value();
@@ -54,6 +55,7 @@ class _PredictionState extends State<PredictionScreen> {
     if (loading || sending || !alive) return;
     setState(() {
       loading = true;
+      aiNotice = null;
       error = null;
     });
     try {
@@ -96,15 +98,9 @@ class _PredictionState extends State<PredictionScreen> {
           next = page.hasNext && next != page.after ? page.after : null;
         case Challenge.ai:
           final data = await repo.read('prediction/active-session');
-          final start = DateTime.parse(data['start_time']);
+          aiNotice = aiSessionNotice(data);
+          if (aiNotice != null) return;
           end = DateTime.parse(data['end_time']);
-          if (DateTime.now().isBefore(start) ||
-              !DateTime.now().isBefore(end!)) {
-            throw const AppFailure(
-              FailureKind.rejected,
-              'Phiên chơi chưa mở hoặc đã kết thúc.',
-            );
-          }
           questions = qbList(data['questions']).map(qbObject).toList();
           if (questions.length < 7 ||
               questions
@@ -118,14 +114,11 @@ class _PredictionState extends State<PredictionScreen> {
           return;
       }
     } catch (e) {
-      error =
-          game == Challenge.ai &&
-              e is AppFailure &&
-              (e.statusCode == 404 ||
-                  e.statusCode == 400 ||
-                  e.kind == FailureKind.rejected)
-          ? 'Chưa có phiên Truy tìm AI. Hãy quay lại vào thứ Bảy.'
-          : gameError(e);
+      if (game == Challenge.ai && e is AppFailure && e.statusCode == 404) {
+        aiNotice = 'Chưa có phiên Truy tìm AI đang mở.';
+      } else {
+        error = gameError(e);
+      }
     } finally {
       if (alive) setState(() => loading = false);
     }
@@ -135,6 +128,7 @@ class _PredictionState extends State<PredictionScreen> {
     if (!alive || sending || target != null) return;
     setState(() {
       loading = true;
+      aiNotice = null;
       error = null;
     });
     try {
@@ -391,7 +385,14 @@ class _PredictionState extends State<PredictionScreen> {
             const SizedBox(height: 16),
             if (loading)
               const Text('Đang tải…')
-            else if (done)
+            else if (aiNotice != null) ...[
+              Text(aiNotice!),
+              TextButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Kiểm tra phiên mới'),
+              ),
+            ] else if (done)
               ListTile(
                 leading: const Icon(Icons.check_circle_outline),
                 title: const Text('Đã ghi nhận dự đoán'),
@@ -461,6 +462,19 @@ class _PredictionState extends State<PredictionScreen> {
                 const Divider(),
                 Text('Đã chọn ${selected.length}/${questions.length} câu'),
               ] else if (game == Challenge.approvals) ...[
+                TextButton.icon(
+                  onPressed: sending
+                      ? null
+                      : () {
+                          FocusScope.of(context).unfocus();
+                          Navigator.of(context).pushNamed(
+                            QuestionBankRoutes.submission,
+                            arguments: target,
+                          );
+                        },
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: const Text('Xem lại phiên đề xuất'),
+                ),
                 field(first, 'AI tạo (0–$aiCount)'),
                 field(second, 'Tự làm (0–$humanCount)'),
               ] else

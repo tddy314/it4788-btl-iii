@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'dart:async';
 
+import '../../relationships/block_monitor.dart';
+
 import 'package:dio/dio.dart' as net;
 
 import 'widgets/gif_picker_sheet.dart';
@@ -102,10 +104,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
   bool get _offline =>
       _repository?.api.connection.status == ConnectionStatus.offline;
   bool _isBlocked = false, _mine = false, _checking = false;
+  bool _direct = true, _firstCheck = true;
   String? _partner;
   SocialRepository? _socialRepo;
   void _resolvePartner() {
-    if (_partner != null || !mounted) return;
+    if (!_direct || _partner != null || !mounted) return;
     final controller = _controller!;
     for (final m in controller.messages) {
       if (m.senderId != controller.userId &&
@@ -123,28 +126,29 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     final id = _partner;
     final repo = _socialRepo;
     if (repo == null || id == null || _checking) return;
-    setState(() => _checking = true);
-    try {
-      final own = await repo.blocksUser(id);
-      final stats = own ? null : await repo.stats(id);
-      final blocked = own || stats?.blocked == true;
-      if (mounted &&
-          repo.lease.active &&
-          stats?.blocked == false &&
-          (_isBlocked || _controller?.accessDenied == true)) {
-        unawaited(_controller?.reconnect());
-      }
-      if (mounted && repo.lease.active) {
-        setState(() {
-          _mine = own;
-          _isBlocked = blocked;
-        });
-      }
-    } catch (_) {
-      // Generic failures cannot establish which user blocked the other.
-    } finally {
-      if (mounted) setState(() => _checking = false);
+    if (_firstCheck) setState(() => _checking = true);
+    final state = await repo.checkBlock(
+      id,
+      chat: true,
+      checkOwn: _firstCheck || _mine,
+    );
+    if (!mounted || !repo.lease.active) return;
+    _firstCheck = false;
+    final reconnect = _isBlocked && state?.blocked == false;
+    if (state != null) {
+      if (state.blocked) _inputFocus.unfocus();
+      _controller?.setRelationshipBlocked(state.blocked);
     }
+    if (_checking ||
+        (state != null &&
+            (_mine != state.mine || _isBlocked != state.blocked))) {
+      setState(() {
+        _checking = false;
+        _mine = state?.mine ?? _mine;
+        _isBlocked = state?.blocked ?? _isBlocked;
+      });
+    }
+    if (reconnect) await _controller?.reconnect();
   }
 
   Future<void> _unblock() async {
@@ -158,7 +162,6 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
       );
       if (mounted) {
         await _checkBlock();
-        if (mounted) await _controller?.reconnect();
       }
     } on AppFailure catch (e) {
       if (mounted) {
@@ -176,7 +179,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
       final args = ModalRoute.of(context)?.settings.arguments;
       if (args is Map<String, dynamic>) {
-        _partner = args["partnerId"]?.toString();
+        _direct = args['direct'] != false;
+        _partner = _direct ? args["partnerId"]?.toString() : null;
         _convId =
             widget.conversationId ?? args['conversationId']?.toString() ?? '';
         _pName =
@@ -212,7 +216,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
             .toString(),
       );
       _repository = repository;
-      if (_partner == null) {
+      if (_direct && _partner == null) {
         unawaited(
           repository.knownPartner(_convId).then((id) {
             if (!mounted || id == null || _partner != null) return;
@@ -245,16 +249,11 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
             ..initialize();
 
       _scrollController.addListener(_onScroll);
-      _blockTimer = Timer.periodic(const Duration(seconds: 8), (_) {
-        if (mounted &&
-            (_isBlocked || _controller?.accessDenied == true) &&
-            !_offline &&
-            WidgetsBinding.instance.lifecycleState ==
-                AppLifecycleState.resumed &&
-            ModalRoute.of(context)?.isCurrent == true) {
-          _checkBlock();
-        }
-      });
+      if (_direct) {
+        _blockTimer = monitorBlocks(context, () {
+          if (!_offline) unawaited(_checkBlock());
+        });
+      }
     }
   }
 
@@ -574,7 +573,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                           _isBlocked
                               ? (_mine
                                     ? 'Bạn đã chặn người này'
-                                    : 'Bạn đã bị chặn')
+                                    : 'Bạn không thể nhắn tin cho người này.')
                               : controller.errorMessage ?? 'Bạn không có quyền gửi tin nhắn trong cuộc trò chuyện này.',
                           style: TextStyle(
                             color: theme.colorScheme.onErrorContainer,

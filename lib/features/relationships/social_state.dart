@@ -20,11 +20,24 @@ class SocialChanges extends ChangeNotifier {
   String? lastUnblockedUserId;
   String? get userId => _userId;
 
+  final _blocked = <String>{};
+  Set<String> get blockedIds => Set.unmodifiable(_blocked);
+
+  void observeBlock(String id, bool blocked) {
+    if (busy || _disposed || _blocked.contains(id) == blocked) return;
+    lastMutationConfirmed = true;
+    invalidate(
+      blockedUserId: blocked ? id : null,
+      unblockedUserId: blocked ? null : id,
+    );
+  }
+
   void _sessionChanged() {
     final next = session.tokens?.userId;
     if (next == _userId) return; // Token rotation is not an account switch.
     _userId = next;
     _epoch++;
+    _blocked.clear();
     busy = false;
     lastMutationConfirmed = false;
     lastBlockedUserId = null;
@@ -38,6 +51,10 @@ class SocialChanges extends ChangeNotifier {
   }
 
   void invalidate({String? blockedUserId, String? unblockedUserId}) {
+    if (lastMutationConfirmed) {
+      if (blockedUserId != null) _blocked.add(blockedUserId);
+      if (unblockedUserId != null) _blocked.remove(unblockedUserId);
+    }
     lastBlockedUserId = blockedUserId;
     lastUnblockedUserId = unblockedUserId;
     revision++;

@@ -75,7 +75,19 @@ class ChatDetailController extends ChangeNotifier {
   bool _draftDurable = true;
   bool get _active => !_disposed && _isCurrent();
   bool get ready => _ready;
-  bool get canCompose => _active && _ready && !_accessDenied;
+  bool _relationshipBlocked = false;
+  void setRelationshipBlocked(bool value) {
+    if (!_active || _relationshipBlocked == value) return;
+    _relationshipBlocked = value;
+    if (value) {
+      _typingDebounce?.cancel();
+      _replyTarget = null;
+    }
+    notifyListeners();
+  }
+
+  bool get canCompose =>
+      _active && _ready && !_accessDenied && !_relationshipBlocked;
   bool get accessDenied => _accessDenied;
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   // Keep uncorrelated attempts durable, but show their state once outside history.
@@ -592,7 +604,7 @@ class ChatDetailController extends ChangeNotifier {
     unawaited(_saveDraft());
     _typingDebounce?.cancel();
     _typingDebounce = Timer(const Duration(milliseconds: 300), () {
-      if (_active && repository.stomp?.isConnected == true) {
+      if (canCompose && repository.stomp?.isConnected == true) {
         try {
           repository.sendTypingStatus(
             conversationId: conversationId,
@@ -677,7 +689,7 @@ class ChatDetailController extends ChangeNotifier {
   }
 
   bool _canSend() {
-    if (!_active || !_ready || _accessDenied) return false;
+    if (!canCompose) return false;
     if (_sending.length >= 10) {
       _errorMessage = 'Đang gửi nhiều tin cùng lúc. Vui lòng chờ rồi thử lại.';
       _notify();
@@ -773,7 +785,8 @@ class ChatDetailController extends ChangeNotifier {
     _setStatus(message.clientMsgId, MessageStatus.sending);
     try {
       await repository.stomp?.connect();
-      if (!_active || _accessDenied) return;
+      if (!_active) return;
+      if (!canCompose) throw StateError("Cannot send");
       if (repository.stomp?.isConnected != true) throw AppFailure.offline;
       if (message.messageType != MessageType.text &&
           message.mediaUrls.isNotEmpty &&
@@ -790,7 +803,8 @@ class ChatDetailController extends ChangeNotifier {
         _replace(message);
         await _persist();
       }
-      if (!_active || _accessDenied) return;
+      if (!_active) return;
+      if (!canCompose) throw StateError("Cannot send");
       // Persist uncertainty BEFORE a non-replayable write reaches the socket.
       _setStatus(message.clientMsgId, MessageStatus.unconfirmed);
       if (!await _persist()) {
@@ -798,6 +812,7 @@ class ChatDetailController extends ChangeNotifier {
         return;
       }
       if (!_active) return;
+      if (!canCompose) throw StateError("Cannot send");
       handedOff = true;
       repository.sendStompMessage(
         conversationId: conversationId,
@@ -842,7 +857,7 @@ class ChatDetailController extends ChangeNotifier {
   }
 
   Future<void> retryFailedMessage(ChatMessage message) async {
-    if (!_active || _accessDenied) return;
+    if (!canCompose) return;
     if (message.status == MessageStatus.unconfirmed) {
       await reconnect();
       return;

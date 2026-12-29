@@ -1361,6 +1361,17 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Opening reaction totals without counts never toggles a reaction',
+    (tester) async {
+      await tester.pumpWidget(likeCard());
+      await tester.tap(find.byTooltip('Xem lượt cảm xúc'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tổng cộng 2 lượt cảm xúc'), findsOneWidget);
+      expect(find.textContaining('Chưa có số liệu'), findsOneWidget);
+      expect(adapter.requests, isEmpty);
+    },
+  );
   for (final (label, type) in [('Yêu thích', 'LOVE'), ('Wow', 'WOW')]) {
     testWidgets('Long press sends $type once', (tester) async {
       Post? saved;
@@ -1374,7 +1385,8 @@ void main() {
       await tester.pumpWidget(likeCard(changed: (p) => saved = p));
       await tester.longPress(find.byTooltip('Thích'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(label));
+      expect(find.text(label), findsNothing);
+      await tester.tap(find.byKey(ValueKey('pick-$type')));
       await tester.pumpAndSettle();
       expect(
         adapter.requests
@@ -1385,7 +1397,16 @@ void main() {
       );
       expect(saved?.reaction, type);
       expect(saved?.reactionCounts['WOW'], 1);
-      expect(find.text('👍  1'), findsOneWidget);
+      await tester.tap(find.byTooltip('Xem lượt cảm xúc'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tổng cộng 3 lượt cảm xúc'), findsOneWidget);
+      for (final key in ['LIKE', 'LOVE', 'WOW']) {
+        expect(
+          tester.widget<Text>(find.byKey(ValueKey('count-$key'))).data,
+          '1',
+        );
+      }
+      expect(adapter.requests.where((r) => r.method == 'POST'), hasLength(1));
     });
   }
   testWidgets(

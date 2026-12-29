@@ -148,6 +148,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
           _snapshot = value;
           final detail = lecturerObject(value);
           final items = lecturerItems(detail['items']);
+          final colors = Theme.of(context).colorScheme;
+          final pending = items.where((q) => _status(q) == 'PENDING').length;
           final locked = _completed || detail['session_status'] == 'RESOLVED';
           final warnings = detail['duplicate_warnings'] is List
               ? lecturerItems(detail['duplicate_warnings'])
@@ -159,7 +161,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
               Text(
                 locked
                     ? 'Phiên đã chốt · Chỉ xem'
-                    : 'Chọn câu hỏi, biên tập và chốt sau khi rà soát.',
+                    : '${items.length} câu hỏi · $pending chờ duyệt',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               if (lecturerText(detail['quality_warning']).isNotEmpty)
@@ -167,138 +169,179 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(lecturerText(detail['quality_warning'])),
                 ),
-              for (var i = 0; i < items.length; i++) ...[
-                const Divider(height: 32),
-                Text(
-                  'Câu ${i + 1} · ${reviewStatus[_status(items[i])] ?? 'Chưa xác định'}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                LecturerQuestionBody(question: items[i]),
-                if (lecturerText(items[i]['rejection_reason']).isNotEmpty)
-                  Text('Lý do loại: ${items[i]['rejection_reason']}'),
-                for (final warning in warnings.where(
-                  (w) => '${w['question_id']}' == '${items[i]['question_id']}',
-                ))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Cảnh báo trùng: ${lecturerText(warning['matched_snippet'])}',
-                    ),
-                  ),
-                if (warnings.any(
-                  (w) => '${w['question_id']}' == '${items[i]['question_id']}',
-                ))
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => _DuplicateMatchesScreen(
-                                  repository: widget.repository,
-                                  sessionId: widget.sessionId,
-                                  question: items[i],
-                                ),
+              for (var i = 0; i < items.length; i++)
+                Card.outlined(
+                  margin: const EdgeInsets.only(top: 16),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Câu ${i + 1} · ${reviewStatus[_status(items[i])] ?? 'Chưa xác định'}',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: _status(items[i]) == 'REJECTED'
+                                    ? colors.error
+                                    : colors.primary,
+                              ),
+                        ),
+                        LecturerQuestionBody(question: items[i], review: true),
+                        if (lecturerText(items[i]['rejection_reason'])
+                            .isNotEmpty)
+                          Text('Lý do loại: ${items[i]['rejection_reason']}'),
+                        for (final warning in warnings.where(
+                          (w) =>
+                              '${w['question_id']}' ==
+                              '${items[i]['question_id']}',
+                        ))
+                          Container(
+                            margin: const EdgeInsets.only(top: 8),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: colors.tertiaryContainer,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'Cảnh báo trùng: ${lecturerText(warning['matched_snippet'])}',
+                              style: TextStyle(
+                                color: colors.onTertiaryContainer,
                               ),
                             ),
-                      icon: const Icon(Icons.compare_arrows),
-                      label: const Text('Đối chiếu câu trùng'),
-                    ),
-                  ),
-                if (const {
-                      'PENDING': 'Đang chờ dò trùng',
-                      'RETRY': 'Đã lên lịch dò trùng lại',
-                      'NEEDS_REVIEW': 'Cần xem lại kết quả dò trùng',
-                    }[items[i]['duplicate_check_status']]
-                    case final String label)
-                  Text(label),
-                if (!locked &&
-                    _status(items[i]) == 'PENDING' &&
-                    items[i]['can_retry_duplicate_check'] == true)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () => _act(
-                              () => widget.repository.retryDuplicateCheck(
-                                widget.sessionId,
-                                lecturerId(items[i]['question_id']),
-                              ),
-                            ),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Dò trùng lại'),
-                    ),
-                  ),
-                if (!locked)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.tonal(
-                        onPressed: _busy || _status(items[i]) == 'APPROVED'
-                            ? null
-                            : () => _act(
-                                () => widget.repository.decide(
-                                  widget.sessionId,
-                                  lecturerId(items[i]['question_id']),
-                                  approve: true,
-                                ),
-                                onSaved: (snapshot) =>
-                                    _decisions[lecturerId(
-                                      items[i]['question_id'],
-                                    )] = (
-                                      snapshot: snapshot,
-                                      status: 'APPROVED',
+                          ),
+                        if (warnings.any(
+                          (w) =>
+                              '${w['question_id']}' ==
+                              '${items[i]['question_id']}',
+                        ))
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => _DuplicateMatchesScreen(
+                                          repository: widget.repository,
+                                          sessionId: widget.sessionId,
+                                          question: items[i],
+                                        ),
+                                      ),
                                     ),
-                              ),
-                        child: Text(
-                          _status(items[i]) == 'APPROVED'
-                              ? 'Đã giữ'
-                              : 'Giữ câu hỏi',
-                        ),
-                      ),
-                      OutlinedButton(
-                        onPressed: _busy || _status(items[i]) == 'REJECTED'
-                            ? null
-                            : () => _reject(items[i]),
-                        child: Text(
-                          _status(items[i]) == 'REJECTED' ? 'Đã loại' : 'Loại',
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _open(
-                                QuestionEditor(
-                                  repository: widget.repository,
-                                  sessionId: widget.sessionId,
-                                  question: items[i],
-                                  subjectId: int.tryParse(
-                                    '${detail['subject_id']}',
-                                  ),
+                              icon: const Icon(Icons.compare_arrows),
+                              label: const Text('Đối chiếu câu trùng'),
+                            ),
+                          ),
+                        if (const {
+                              'PENDING': 'Đang chờ dò trùng',
+                              'RETRY': 'Đã lên lịch dò trùng lại',
+                              'NEEDS_REVIEW': 'Cần xem lại kết quả dò trùng',
+                            }[items[i]['duplicate_check_status']]
+                            case final String label)
+                          Text(label),
+                        if (!locked &&
+                            _status(items[i]) == 'PENDING' &&
+                            items[i]['can_retry_duplicate_check'] == true)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _act(
+                                      () =>
+                                          widget.repository.retryDuplicateCheck(
+                                            widget.sessionId,
+                                            lecturerId(items[i]['question_id']),
+                                          ),
+                                    ),
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Dò trùng lại'),
+                            ),
+                          ),
+                        if (!locked) const Divider(height: 24),
+                        if (!locked)
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.tonal(
+                                onPressed:
+                                    _busy || _status(items[i]) == 'APPROVED'
+                                    ? null
+                                    : () => _act(
+                                        () => widget.repository.decide(
+                                          widget.sessionId,
+                                          lecturerId(items[i]['question_id']),
+                                          approve: true,
+                                        ),
+                                        onSaved: (snapshot) =>
+                                            _decisions[lecturerId(
+                                              items[i]['question_id'],
+                                            )] = (
+                                              snapshot: snapshot,
+                                              status: 'APPROVED',
+                                            ),
+                                      ),
+                                child: Text(
+                                  _status(items[i]) == 'APPROVED'
+                                      ? 'Đã giữ'
+                                      : 'Giữ câu hỏi',
                                 ),
                               ),
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Chỉnh sửa'),
-                      ),
-                      TextButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _open(
-                                AiRefinementScreen(
-                                  repository: widget.repository,
-                                  sessionId: widget.sessionId,
-                                  question: items[i],
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: colors.error,
+                                ),
+                                onPressed:
+                                    _busy || _status(items[i]) == 'REJECTED'
+                                    ? null
+                                    : () => _reject(items[i]),
+                                child: Text(
+                                  _status(items[i]) == 'REJECTED'
+                                      ? 'Đã loại'
+                                      : 'Loại',
                                 ),
                               ),
-                        icon: const Icon(Icons.auto_awesome_outlined),
-                        label: const Text('AI hỗ trợ sửa'),
-                      ),
-                    ],
+                            ],
+                          ),
+                        if (!locked)
+                          Wrap(
+                            children: [
+                              TextButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _open(
+                                        QuestionEditor(
+                                          repository: widget.repository,
+                                          sessionId: widget.sessionId,
+                                          question: items[i],
+                                          subjectId: int.tryParse(
+                                            '${detail['subject_id']}',
+                                          ),
+                                        ),
+                                      ),
+                                icon: const Icon(Icons.edit_outlined),
+                                label: const Text('Chỉnh sửa'),
+                              ),
+                              TextButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _open(
+                                        AiRefinementScreen(
+                                          repository: widget.repository,
+                                          sessionId: widget.sessionId,
+                                          question: items[i],
+                                        ),
+                                      ),
+                                icon: const Icon(Icons.auto_awesome_outlined),
+                                label: const Text('AI hỗ trợ sửa'),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
-              ],
+                ),
               if (items.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
@@ -389,16 +432,35 @@ class _DuplicateMatchesScreenState extends State<_DuplicateMatchesScreen> {
 }
 
 class LecturerQuestionBody extends StatelessWidget {
-  const LecturerQuestionBody({super.key, required this.question});
+  const LecturerQuestionBody({
+    super.key,
+    required this.question,
+    this.review = false,
+  });
+  final bool review;
   final Record question;
   @override
   Widget build(BuildContext context) {
     final options = lecturerItems(question['options'] ?? []);
+    final green = Theme.of(context).brightness == Brightness.dark
+        ? Colors.greenAccent.shade100
+        : Colors.green.shade800;
+    bool correct(Record option) =>
+        option['is_correct'] == true ||
+        (question['correct_answer'] != null &&
+            option['key'] == question['correct_answer']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 12),
-        SelectableText(lecturerText(question['content'])),
+        SelectableText(
+          lecturerText(question['content']),
+          style: review
+              ? Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600, height: 1.45)
+              : null,
+        ),
+        if (review) const SizedBox(height: 6),
         if (question['image_urls'] is List)
           for (final url
               in (question['image_urls'] as List).whereType<String>())
@@ -412,17 +474,26 @@ class LecturerQuestionBody extends StatelessWidget {
               ),
             ),
         for (final option in options)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+          Container(
+            margin: EdgeInsets.symmetric(vertical: review ? 3 : 6),
+            padding: review ? const EdgeInsets.all(9) : null,
+            decoration: !review
+                ? null
+                : BoxDecoration(
+                    color: correct(option)
+                        ? green.withValues(alpha: .1)
+                        : Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  option['is_correct'] == true ||
-                          (question['correct_answer'] != null &&
-                              option['key'] == question['correct_answer'])
+                  correct(option)
                       ? Icons.check_circle_outline
                       : Icons.radio_button_unchecked,
+                  color: correct(option) ? green : null,
+                  semanticLabel: correct(option) ? 'Đáp án đúng' : null,
                   size: 18,
                 ),
                 const SizedBox(width: 8),
@@ -432,6 +503,12 @@ class LecturerQuestionBody extends StatelessWidget {
                     children: [
                       Text(
                         '${lecturerText(option['key'])}. ${lecturerText(option['text'])}',
+                        style: correct(option)
+                            ? TextStyle(
+                                color: green,
+                                fontWeight: FontWeight.w600,
+                              )
+                            : null,
                       ),
                       if (lecturerText(option['media_url']).isNotEmpty)
                         AppNetworkImage(
@@ -491,34 +568,38 @@ class _RejectionDialogState extends State<_RejectionDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Lý do loại câu hỏi'),
-    content: SingleChildScrollView(
-      child: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SqbSelect<String>(
-              initialValue: _code,
-              isExpanded: true,
-              items: _codes.entries
-                  .map(
-                    (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
-                  )
-                  .toList(),
-              onChanged: (value) => _code = value!,
-            ),
-            TextFormField(
-              controller: _reason,
-              minLines: 2,
-              maxLines: 5,
-              maxLength: 1000,
-              decoration: const InputDecoration(
-                labelText: 'Ghi chú cho sinh viên',
+    content: SizedBox(
+      width: 400,
+      child: SingleChildScrollView(
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SqbSelect<String>(
+                initialValue: _code,
+                isExpanded: true,
+                items: _codes.entries
+                    .map(
+                      (e) =>
+                          DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => _code = value!),
               ),
-              validator: (value) =>
-                  value!.trim().isEmpty ? 'Nhập lý do từ chối.' : null,
-            ),
-          ],
+              TextFormField(
+                controller: _reason,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: 1000,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú cho sinh viên',
+                ),
+                validator: (value) =>
+                    value!.trim().isEmpty ? 'Nhập lý do từ chối.' : null,
+              ),
+            ],
+          ),
         ),
       ),
     ),

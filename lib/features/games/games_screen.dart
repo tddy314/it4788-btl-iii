@@ -6,6 +6,7 @@ import 'game_art.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
+import '../../core/errors/app_failure.dart';
 import '../question_bank/question_models.dart';
 import '../question_bank/question_bank_routes.dart';
 import 'game_repository.dart';
@@ -114,25 +115,21 @@ class _GamesState extends State<GamesScreen> {
     ],
   );
 
-  bool open = false;
+  String? aiNotice = 'Đang kiểm tra phiên…';
 
   Future<void> _availability() async {
     try {
       final session = await repo.read('prediction/active-session');
-      final start = DateTime.tryParse('${session['start_time']}');
-      final end = DateTime.tryParse('${session['end_time']}');
-      final now = DateTime.now();
+      final notice = aiSessionNotice(session);
+      if (alive) setState(() => aiNotice = notice);
+    } catch (e) {
       if (alive) {
         setState(
-          () => open =
-              start != null &&
-              end != null &&
-              !now.isBefore(start) &&
-              now.isBefore(end),
+          () => aiNotice = e is AppFailure && e.statusCode == 404
+              ? 'Chưa có phiên'
+              : 'Chưa tải được phiên',
         );
       }
-    } catch (_) {
-      if (alive) setState(() => open = false);
     }
   }
 
@@ -530,8 +527,8 @@ class _GamesState extends State<GamesScreen> {
                 const SizedBox(height: 10),
                 ChallengePanel(
                   title: 'Truy tìm AI',
-                  caption: open ? 'Đang mở' : 'Thứ Bảy hằng tuần',
-                  active: open,
+                  caption: aiNotice ?? 'Đang mở',
+                  active: aiNotice == null,
                   art: GameArt.print,
                   onTap: () => play(Challenge.ai),
                 ),
@@ -557,14 +554,14 @@ class _GamesState extends State<GamesScreen> {
                 tile(
                   Icons.star_outline,
                   'Mức độ yêu thích',
-                  'Tự đánh giá từng câu khi tạo đề xuất',
+                  'Tạo đề xuất và tự chấm từng câu từ 0 đến 4',
                   () =>
                       Navigator.pushNamed(context, QuestionBankRoutes.compose),
                 ),
                 tile(
                   Icons.bug_report_outlined,
                   'Thợ săn lỗi',
-                  'Báo lỗi khi luyện tập · Xem phiếu đã gửi',
+                  'Chọn bộ câu hỏi để săn lỗi hoặc xem phiếu đã gửi',
                   () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
