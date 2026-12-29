@@ -835,6 +835,7 @@ class _PostCardState extends State<PostCard> {
                             MaterialPageRoute(
                               builder: (_) => CommentsScreen(
                                 postId: _post.id,
+                                postAuthorId: _post.author.id,
                                 parentId: comment.id,
                                 parentComment: comment,
                                 threadedPages: true,

@@ -1,12 +1,22 @@
 # Context hiện tại của dự án SQB
 
+## 29/12/2026 — Bình luận, báo lỗi và bản chuẩn bị iOS
+
+Trước POST comments kiểm tra relationship-stats tác giả bài và bình luận cha có ID khác mình. Chặn hoặc dữ liệu không rõ giữ nháp, không phát lại khi bỏ chặn. Xóa thẻ tạm bị từ chối quyền, không khôi phục thẻ từ nháp chắc chắn chưa gửi. Không thể hủy yêu cầu server đã nhận. PUT questions/{id}/report hiện ID, HTTP và mã nghiệp vụ số nếu bị từ chối, giữ mô tả. Chưa xác định nguyên nhân từ chối trên server thật, cần kiểm tra theo mã và ID.
+dart analyze lib test sạch. 70 kiểm thử posts_widget, iphone, auth và media_draft đạt; 8 kiểm thử question_bank_widget đạt. Log .dart_tool/comment-safe-{analysis,tests,build,sign}.log và report-after-answer.log. APK mới gồm sửa khung tạo bài và chẩn đoán báo lỗi, build/app/outputs/flutter-apk/SQB-comment-safe.apk 51841202 byte SHA-256 0E55EA0E602D496F789F8CF6FC52CB02FA26D1BA91D657A67D9C5FD82F40A2A2 khớp release, ARM32/64 ký debug v2. Chưa cài, chưa push, chưa build iOS. Tiếp theo thử hai tài khoản chặn và bỏ chặn trên thiết bị, kiểm tra workflow build-ios.yml khi người dùng push nhánh test.
+
+## 29/12/2026 — Đóng khung tạo bài và đối chiếu Swagger
+
+showPostComposer cho chạm nền, vuốt tiêu đề hoặc kéo nội dung xuống tới cỡ tối thiểu để đóng, giữ PopScope và nháp. dart analyze hai tệp sửa sạch, flutter test --no-pub test/features/posts/posts_widget_test.dart đạt 49/49 (.dart_tool/sheet-dismiss.log). SQB-minigames.apk bên dưới chưa có thay đổi đóng khung. Chưa build lại hoặc cài mới. Tiếp theo thử bàn phím và kéo khung trên máy thật.
+Đã đọc trực tiếp /api/v1/docs/openapi.json 1.0.0, có sáu mã GAME_1 đến GAME_6. Game 3 là mức tự tin của tác giả (0–4), Game 5 báo lỗi câu hỏi. GET games/prediction/active-session mô tả Game 6 gồm 7 câu vào thứ Bảy, chưa kiểm tra phiên thật của tài khoản.
+
 ## 29/12/2026 — Lối vào sáu trò chơi
 
-Game 1/2/4/6 mở dự đoán, Game 3 mở tạo đề xuất, Game 5 có Bắt đầu săn lỗi mở PracticeCatalogView và tải lại phiếu khi về. Game 6 phân biệt 404 chưa có phiên, chưa tới giờ, đã hết giờ và lỗi tải. Không tự đặt lịch thứ Bảy. dart analyze lib/features/games test/features/games_test.dart sạch. flutter test --no-pub test/features/games_test.dart đạt 14/14 (.dart_tool/game-access.log), dùng API giả lập. Chưa build APK hay cài mới. Tiếp theo kiểm tra active-session với tài khoản thật và thử báo lỗi trên thiết bị.
+Game 1/2/4/6 mở dự đoán, Game 3 mở tạo đề xuất, Game 5 có Bắt đầu săn lỗi mở PracticeCatalogView và tải lại phiếu khi về. Game 6 phân biệt 404 chưa có phiên, chưa tới giờ, đã hết giờ và lỗi tải. Không tự đặt lịch thứ Bảy. dart analyze lib/features/games test/features/games_test.dart sạch. flutter test --no-pub test/features/games_test.dart đạt 14/14 (.dart_tool/game-access.log), dùng API giả lập. Đã xuất build/app/outputs/flutter-apk/SQB-minigames.apk (51.841.202 byte, SHA-256 C1EA4418AF83E76AEB7FCD892E9EE87769152A00BFAC1BD58CF9288D7D604271 khớp app-release.apk). Release ARM32/64 có đủ libapp và libflutter, chữ ký v2 khóa debug đã xác minh. Log .dart_tool/minigames-build.log và .dart_tool/minigames-sign.log. Chưa cài. Tiếp theo kiểm tra active-session với tài khoản thật và thử báo lỗi trên thiết bị.
 
 ## Game 2 — Xem lại phiên đề xuất
 
-Nút trên hai ô dự đoán mở QuestionBankRoutes.submission theo ID phiên đã chọn. Quay lại giữ số đã nhập. flutter test --no-pub test/features/games_test.dart đạt 11/11 (.dart_tool/game2-link.log), dart analyze hai tệp sửa sạch. Test dùng route thay thế kiểm tra ID và quay lại. Chưa build APK hay cài mới. Tiếp theo thử trang chi tiết thật bằng tài khoản sinh viên.
+Nút trên hai ô dự đoán mở QuestionBankRoutes.submission theo ID phiên đã chọn. Quay lại giữ số đã nhập. flutter test --no-pub test/features/games_test.dart đạt 11/11 (.dart_tool/game2-link.log), dart analyze hai tệp sửa sạch. Test dùng route thay thế kiểm tra ID và quay lại. Đã đưa vào SQB-minigames.apk ở trên. Tiếp theo thử trang chi tiết thật bằng tài khoản sinh viên.
 
 ## 29/12/2026 — Đồng bộ chặn và nút hoạt động mới
 

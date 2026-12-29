@@ -438,6 +438,31 @@ void main() {
       expect(find.text('Đáp án đúng: A'), findsOneWidget);
       expect(find.text('Giải thích: A mới đúng'), findsOneWidget);
 
+      var denied = true;
+      h.adapter.on(
+        'PUT',
+        'questions/81/report',
+        (_) async =>
+            denied ? envelope(null, status: 403, code: '2006') : envelope(null),
+      );
+      await tapVisible(tester, find.text('Báo lỗi').first);
+      await tester.enterText(find.byType(TextField).last, 'Sai đáp án');
+      await tapVisible(tester, find.text('Gửi báo lỗi'));
+      expect(
+        find.textContaining('Câu #81 · HTTP 403 · mã 2006'),
+        findsOneWidget,
+      );
+      expect(find.text('Sai đáp án'), findsOneWidget);
+      expect(bodyOf(h.adapter.called('PUT', 'questions/81/report').single), {
+        'description': 'Sai đáp án',
+      });
+      denied = false;
+      await tapVisible(tester, find.text('Gửi báo lỗi'));
+      expect(find.text('Đã báo lỗi'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(h.adapter.called('POST', 'questions/81/answer'), hasLength(1));
+
       // Câu 2: server báo đã trả lời → tải lại và hiện kết quả server.
       final second = find.text('A. Phương án A').last;
       await reveal(tester, second, delta: 200);

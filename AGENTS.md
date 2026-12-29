@@ -34,7 +34,11 @@
 
 - Giao diện 24/12/2026 dùng kính xanh băng cho thanh nổi và nút hành động. Giữ danh sách phẳng ở Bảng tin, Ngân hàng, Bạn bè, Thông báo, Tin nhắn và Cá nhân. Đăng nhập dùng ảnh kính SQB. Trò chơi có ngọn lửa kính, lịch tuần, thẻ vân tay, lịch sử và xếp hạng. Dùng Inter cho giao diện chính và Bodoni Moda Italic cho chuỗi ngày. Font và hình minh họa được đóng gói cục bộ.
 
-- **Truy cập trò chơi 29/12/2026.** Giữ lối vào cả sáu game từ Trò chơi. Game 3 mở tạo đề xuất, Game 5 mở luyện tập từ Bắt đầu săn lỗi và giữ phiếu đã gửi. Game 6 dùng thời gian phiên từ server, 404 là chưa có phiên, không gán lịch thứ Bảy hay coi mọi lỗi là chưa mở.
+- **Bình luận 29/12/2026.** Trước khi gửi, kiểm tra chặn với tác giả bài và người được trả lời khi có ID khác mình. Bị chặn hoặc không xác minh được thì giữ nháp, không POST. Bỏ chặn không tự gửi. Chỉ người dùng bấm Gửi mới tạo yêu cầu mới. Không khôi phục thẻ chờ từ nháp đã bị từ chối.
+
+- **Soạn bài 29/12/2026.** Chạm nền ngoài khung hoặc vuốt xuống từ tiêu đề, tay nắm hay danh sách ở đầu để đóng khung tạo bài, giữ nháp và tab đang chọn. Tôn trọng PopScope khi đang gửi hoặc chọn tệp.
+
+- **Truy cập trò chơi 29/12/2026.** Giữ lối vào cả sáu game từ Trò chơi. Game 3 mở tạo đề xuất, Game 5 mở luyện tập từ Bắt đầu săn lỗi và giữ phiếu đã gửi. Game 6 dùng thời gian phiên từ server, 404 là chưa có phiên, Swagger ghi lịch thứ Bảy nhưng không suy ra trạng thái hiện tại từ lịch hay coi mọi lỗi là chưa mở.
 
 - **Trò chơi 24/12/2026.** Lối vào từ ngọn lửa trên bảng tin và nút trò chơi trong Ngân hàng của sinh viên. Kiểm tra vai trò qua users/me. Điểm danh, lịch sử, xếp hạng theo học kỳ/môn, dự đoán 1/2/4/6 và xem phiếu báo lỗi của mình. Game 3 dùng tự đánh giá trong đề xuất, Game 5 dùng báo lỗi khi luyện tập. Không phát lại POST khi mất phản hồi. Lưu nháp bằng DraftStore, kiểm tra lịch sử hoặc lớp trước khi gửi lại. Xem giới hạn và kiểm chứng trong docs/PROJECT_CONTEXT.md.
 

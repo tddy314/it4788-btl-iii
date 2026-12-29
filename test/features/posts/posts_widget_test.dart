@@ -215,8 +215,9 @@ void main() {
         greaterThan(0),
       );
       await tester.enterText(find.byType(TextField), 'Nháp tạo từ thanh dưới');
-      await tester.tap(find.byTooltip('Đóng trình soạn bài'));
+      await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
+      expect(find.byType(PostComposerScreen), findsNothing);
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         before,
@@ -227,7 +228,13 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'Nháp tạo từ thanh dưới',
       );
-      await tester.binding.handlePopRoute();
+      await tester.drag(find.text('Tạo bài viết'), const Offset(0, 130));
+      await tester.pumpAndSettle();
+      expect(find.byType(PostComposerScreen), findsNothing);
+      await tester.tap(find.byTooltip('Tạo bài viết'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nháp tạo từ thanh dưới'), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, 450));
       await tester.pumpAndSettle();
       expect(find.byType(PostComposerScreen), findsNothing);
       expect(find.text('Danh sách tin nhắn'), findsOneWidget);
@@ -939,6 +946,12 @@ void main() {
         'author': {'user_id': 8, 'full_name': 'Bạn học'},
       };
       adapter.respond = (r) async {
+        if (r.path == 'users/8/relationship-stats') {
+          return response(200, {
+            'user_id': 8,
+            'relationship_with_me': {'blocked': false},
+          });
+        }
         if (r.method == 'POST') {
           expect(r.data['parent_comment_id'], 102);
           return response(200, {
@@ -1099,6 +1112,12 @@ void main() {
       };
       var posted = false;
       adapter.respond = (r) async {
+        if (r.path == 'users/8/relationship-stats') {
+          return response(200, {
+            'user_id': 8,
+            'relationship_with_me': {'blocked': false},
+          });
+        }
         if (r.method == 'POST') {
           posted = true;
           expect((r.data as Map)['parent_comment_id'], 101);
@@ -1319,6 +1338,12 @@ void main() {
         'author': {'user_id': 8, 'full_name': 'Bạn cùng lớp'},
       };
       adapter.respond = (r) async {
+        if (r.path == 'users/8/relationship-stats') {
+          return response(200, {
+            'user_id': 8,
+            'relationship_with_me': {'blocked': false},
+          });
+        }
         if (r.method == 'POST') {
           throw DioException(
             requestOptions: r,
@@ -1568,6 +1593,36 @@ void main() {
       expect(adapter.requests.where((r) => r.method == 'POST'), hasLength(1));
     },
   );
+
+  testWidgets('unblocking never sends a blocked comment draft', (tester) async {
+    var blocked = true;
+    adapter.respond = (r) async => r.path == 'users/543/relationship-stats'
+        ? response(200, {
+            'user_id': 543,
+            'relationship_with_me': {'blocked': blocked},
+          })
+        : response(200, pageJson([]));
+    Future<void> open() async {
+      await tester.pumpWidget(
+        host(const CommentsScreen(postId: 10, postAuthorId: 543)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    await tester.enterText(find.byType(TextField), 'Giữ nháp');
+    await tester.tap(find.byTooltip('Gửi bình luận'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Không thể bình luận lúc này'), findsOneWidget);
+    blocked = false;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await open();
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('Giữ nháp'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pending-comment')), findsNothing);
+    expect(adapter.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
 
   testWidgets(
     'Rejected comment keeps text and failed card; editing removes stale preview',

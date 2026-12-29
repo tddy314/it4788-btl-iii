@@ -200,6 +200,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
             );
             return null;
           } on AppFailure catch (error) {
+            if (error.statusCode == 403 ||
+                error.code == '1009' ||
+                error.code == '2006') {
+              final details = [
+                'Câu #${question.questionId}',
+                if (error.statusCode != null) 'HTTP ${error.statusCode}',
+                if (int.tryParse(error.code ?? '') != null) 'mã ${error.code}',
+              ];
+              return 'Máy chủ từ chối báo lỗi. Phiên có thể chưa được duyệt hoặc tài khoản chưa có quyền. '
+                  '(${details.join(' · ')})';
+            }
             return isUncertainWrite(error)
                 ? 'Chưa xác nhận được báo lỗi. Gửi lại sẽ cập nhật báo lỗi của bạn, không tạo bản trùng.'
                 : error.message;

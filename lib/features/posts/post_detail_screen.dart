@@ -285,6 +285,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   )
           : CommentsScreen(
               postId: widget.id,
+              postAuthorId: p.author.id,
               embedded: true,
               threadedPages: true,
               onMutation: _refreshCommentCount,

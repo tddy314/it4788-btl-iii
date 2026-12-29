@@ -26,6 +26,7 @@ class CommentsScreen extends StatefulWidget {
   const CommentsScreen({
     super.key,
     required this.postId,
+    this.postAuthorId,
     this.parentId,
     this.embedded = false,
     this.scrollController,
@@ -39,6 +40,7 @@ class CommentsScreen extends StatefulWidget {
     this.onCommentDeleted,
   });
   final int postId;
+  final int? postAuthorId;
   final int? parentId;
   final bool embedded;
   final ScrollController? scrollController;
@@ -179,7 +181,9 @@ class _CommentsScreenState extends State<CommentsScreen> {
       if (!mounted || !_list!.active || name != _name) return;
       _text.text = textValue(draft?['content']);
       _uncertain = draft?['uncertain'] == true;
-      _pendingContent = draft?['pending_content'] as String?;
+      _pendingContent = _uncertain
+          ? (draft?['pending_content'] as String?)
+          : null;
       if (_uncertain && _pendingContent == null) {
         _pendingContent = EmoteConverter.convert(_text.text.trim());
       }
@@ -243,6 +247,33 @@ class _CommentsScreenState extends State<CommentsScreen> {
         return;
       }
       if (!mounted || !_list!.active) return;
+      final recipients = <int?>{
+        widget.postAuthorId,
+        (_replyTarget ?? widget.parentComment)?.author.id,
+      }.whereType<int>().where((id) => id.toString() != _user);
+      for (final id in recipients) {
+        final blocked = await _repo.api.get(
+          'users/$id/relationship-stats',
+          cancelToken: _cancel,
+          decode: (data) {
+            if (data is! Map || data['user_id']?.toString() != id.toString()) {
+              throw AppFailure.invalidData;
+            }
+            final relation = data['relationship_with_me'];
+            if (relation is! Map || relation['blocked'] is! bool) {
+              throw AppFailure.invalidData;
+            }
+            return relation['blocked'] == true;
+          },
+        );
+        if (!mounted || !_list!.active) return;
+        if (blocked) {
+          _pendingContent = null;
+          _message = 'Không thể bình luận lúc này. Đã giữ nội dung trong ô nhập. Khi có thể, hãy nhấn Gửi lại.';
+          await _save();
+          return;
+        }
+      }
       _uncertain = true;
       await _save();
       if (!mounted || !_list!.active) return;
@@ -293,6 +324,12 @@ class _CommentsScreenState extends State<CommentsScreen> {
     } on AppFailure catch (e) {
       if (!mounted || !_list!.active) return;
       _uncertain = writeStarted && uncertainWrite(e);
+      if (!writeStarted ||
+          accessRevoked(e) ||
+          e.code == '1009' ||
+          e.code == '2006') {
+        _pendingContent = null;
+      }
       await _save();
       _message = _uncertain
           ? 'Chưa rõ bình luận đã gửi hay chưa. Tải lại và kiểm tra trước khi gửi lại.'
@@ -614,6 +651,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
       MaterialPageRoute(
         builder: (_) => CommentsScreen(
           postId: widget.postId,
+          postAuthorId: widget.postAuthorId,
           parentId: comment.id,
           parentComment: comment,
           ancestors: {
